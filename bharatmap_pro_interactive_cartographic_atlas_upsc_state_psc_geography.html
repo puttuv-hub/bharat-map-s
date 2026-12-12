@@ -1,0 +1,2602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BharatMap Pro — Interactive Cartographic Atlas (UPSC, State PSC & Geography)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #f5f1e6;
+      --bg-panel: #fbf9f3;
+      --bg-card: #ffffff;
+      --bg-map: #e9e4d5;
+      --border-color: #dcd4c0;
+      --text-primary: #1f2937;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --accent: #b45309;
+      --accent-soft: #fef3c7;
+      --state-fill: #fdfbf7;
+      --state-stroke: #8c7b60;
+      --state-hover: #fde68a;
+      --state-active: #f59e0b;
+      --ocean: #dce8ef;
+    }
+    [data-theme="light"] {
+      --bg-app: #f8fafc;
+      --bg-panel: #ffffff;
+      --bg-card: #ffffff;
+      --bg-map: #eef2f6;
+      --border-color: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --state-fill: #ffffff;
+      --state-stroke: #94a3b8;
+      --state-hover: #bfdbfe;
+      --state-active: #3b82f6;
+      --ocean: #e0f2fe;
+    }
+    [data-theme="dark"] {
+      --bg-app: #0b1120;
+      --bg-panel: #111827;
+      --bg-card: #1e293b;
+      --bg-map: #0f172a;
+      --border-color: #1f2937;
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: #0c4a6e;
+      --state-fill: #1e293b;
+      --state-stroke: #475569;
+      --state-hover: #0369a1;
+      --state-active: #0284c7;
+      --ocean: #082f49;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .panel-surface {
+      background-color: var(--bg-panel);
+      border-color: var(--border-color);
+    }
+    .card-surface {
+      background-color: var(--bg-card);
+      border-color: var(--border-color);
+    }
+    .map-canvas-bg {
+      background-color: var(--ocean);
+    }
+    .state-path {
+      transition: fill 0.15s ease, stroke-width 0.15s ease;
+      cursor: pointer;
+    }
+    .state-path:hover {
+      filter: brightness(0.95);
+    }
+    .map-label {
+      pointer-events: none;
+      user-select: none;
+      font-weight: 600;
+      fill: var(--text-primary);
+      paint-order: stroke;
+      stroke: var(--bg-card);
+      stroke-width: 2.5px;
+      stroke-linejoin: round;
+    }
+    [data-label-size="default"] .map-label { font-size: 8px; }
+    [data-label-size="large"] .map-label { font-size: 10.5px; }
+    [data-label-size="xl"] .map-label { font-size: 13px; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col" data-theme="atlas" data-label-size="default">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="panel-surface border-b sticky top-0 z-40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center font-extrabold text-white shadow-sm" style="background: linear-gradient(135deg, #d97706, #047857);">
+        B
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-bold text-sm sm:text-base tracking-tight">BharatMap Pro</span>
+          <span class="hidden md:inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-wider" style="background: var(--accent-soft); color: var(--accent);">UPSC · PSC</span>
+        </div>
+        <p class="text-[11px] hidden sm:block" style="color: var(--text-muted);" data-i18n="subtitle">Interactive Cartographic Atlas</p>
+      </div>
+    </div>
+
+    <!-- Primary Mode Tabs -->
+    <nav class="flex items-center gap-1 overflow-x-auto max-w-full py-0.5" id="main-nav">
+      <button data-mode="india" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="map" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_india">India Atlas</span>
+      </button>
+      <button data-mode="economy" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_economy">Maps+ & Economy</span>
+      </button>
+      <button data-mode="history" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_history">History & Art</span>
+      </button>
+      <button data-mode="world" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_world">World Map</span>
+      </button>
+      <button data-mode="quiz" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="award" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_quiz">Exam Quiz</span>
+      </button>
+      <button data-mode="about" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors">
+        <i data-lucide="info" class="w-3.5 h-3.5"></i>
+        <span data-i18n="tab_about">Overview & Policies</span>
+      </button>
+    </nav>
+
+    <!-- Search & Study Tools -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <!-- Universal Search -->
+      <div class="relative">
+        <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+        <input id="global-search" type="text" placeholder="Search state, river, pass, park..." class="card-surface border rounded-lg pl-8 pr-3 py-1.5 text-xs w-44 sm:w-56 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
+        <div id="search-results" class="hidden absolute right-0 mt-1 w-72 max-h-80 overflow-y-auto card-surface border rounded-xl shadow-xl z-50 divide-y" style="border-color: var(--border-color);"></div>
+      </div>
+
+      <!-- Measure Distance -->
+      <button id="btn-measure" title="Measure Geodesic Distance (Haversine)" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-medium flex items-center gap-1 hover:opacity-80 transition">
+        <i data-lucide="ruler" class="w-3.5 h-3.5"></i>
+        <span class="hidden xl:inline" data-i18n="measure">Measure</span>
+      </button>
+
+      <!-- Theme Toggle & Quick Dark Mode -->
+      <div class="flex items-center gap-1">
+        <select id="select-theme" title="Visual Theme" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-medium cursor-pointer">
+          <option value="atlas">Atlas</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <button id="btn-dark-toggle" title="Toggle Dark Mode" class="card-surface border rounded-lg p-1.5 hover:opacity-80 transition">
+          <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Label Size -->
+      <select id="select-labels" title="Map Label Size" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-medium cursor-pointer hidden sm:block">
+        <option value="default">Labels: S</option>
+        <option value="large">Labels: L</option>
+        <option value="xl">Labels: XL</option>
+      </select>
+
+      <!-- Language -->
+      <button id="btn-lang" title="Toggle English / Hindi" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-semibold hover:opacity-80">
+        EN / हिं
+      </button>
+
+      <!-- Export PNG -->
+      <button id="btn-export" title="Export Map PNG" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-medium flex items-center gap-1 hover:opacity-80">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">PNG</span>
+      </button>
+
+      <!-- Keyboard Shortcuts -->
+      <button id="btn-shortcuts" title="Keyboard Shortcuts (?)" class="card-surface border rounded-lg px-2 py-1.5 text-xs font-bold hover:opacity-80 hidden sm:block">?</button>
+      <!-- Fullscreen -->
+      <button id="btn-fullscreen" title="Fullscreen Focus Mode" class="card-surface border rounded-lg p-1.5 hover:opacity-80">
+        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- WORKSPACE VIEW (INDIA / ECONOMY / HISTORY / WORLD) -->
+  <main id="workspace-view" class="flex-1 flex flex-col lg:flex-row relative overflow-hidden" style="min-height: calc(100vh - 54px);">
+
+    <!-- LEFT SIDEBAR: LAYERS & PRESETS -->
+    <aside id="left-panel" class="panel-surface border-b lg:border-b-0 lg:border-r w-full lg:w-72 xl:w-80 flex-shrink-0 overflow-y-auto p-3 space-y-3 z-20 max-h-[42vh] lg:max-h-[calc(100vh-54px)]">
+      <!-- Dynamic Controls injected by JS based on active mode -->
+      <div id="left-controls"></div>
+    </aside>
+
+    <!-- CENTER: INTERACTIVE VECTOR MAP -->
+    <section class="flex-1 relative flex flex-col map-canvas-bg overflow-hidden min-h-[420px] lg:min-h-0">
+      <!-- Top Floating Status & Breadcrumb Bar -->
+      <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <div id="map-breadcrumb" class="card-surface/95 backdrop-blur border rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm flex items-center gap-2">
+            <span id="breadcrumb-text">India — 28 States & 8 UTs</span>
+            <button id="btn-back-india" class="hidden text-[11px] px-2 py-0.5 rounded bg-amber-600 text-white hover:bg-amber-700">← Back to India</button>
+          </div>
+          <div id="measure-banner" class="hidden bg-amber-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm flex items-center gap-2">
+            <span id="measure-text">Click 2 points to measure distance</span>
+            <button id="btn-clear-measure" class="underline text-[11px]">Clear</button>
+          </div>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1 pointer-events-auto card-surface/95 backdrop-blur border rounded-lg p-1 shadow-sm">
+          <button id="zoom-in" class="p-1.5 rounded hover:bg-black/5" title="Zoom In"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
+          <button id="zoom-out" class="p-1.5 rounded hover:bg-black/5" title="Zoom Out"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+          <button id="zoom-reset" class="p-1.5 rounded hover:bg-black/5" title="Reset View"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </div>
+
+      <!-- Map Loading Overlay -->
+      <div id="map-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-black/10 backdrop-blur-[1px] z-20">
+        <div class="card-surface border rounded-xl px-4 py-3 shadow-lg flex items-center gap-3 text-xs font-semibold">
+          <div class="w-4 h-4 border-2 border-amber-600 border-t-transparent rounded-full animate-spin"></div>
+          <span>Loading cartographic vector boundaries...</span>
+        </div>
+      </div>
+
+      <!-- SVG Map Container -->
+      <div id="map-container" class="w-full h-full flex-1 relative">
+        <svg id="map-svg" class="w-full h-full block"></svg>
+      </div>
+
+      <!-- Floating Legend (Bottom Left) -->
+      <div id="map-legend" class="hidden absolute bottom-3 left-3 card-surface/95 backdrop-blur border rounded-xl p-2.5 shadow-md text-[11px] max-w-xs z-10"></div>
+
+      <!-- Hover Tooltip -->
+      <div id="map-tooltip" class="hidden fixed pointer-events-none z-50 card-surface border rounded-lg px-2.5 py-1.5 shadow-lg text-xs max-w-xs"></div>
+    </section>
+
+    <!-- RIGHT DRAWER: STATE / FEATURE DOSSIER INSPECTOR -->
+    <aside id="right-panel" class="panel-surface border-t lg:border-t-0 lg:border-l w-full lg:w-80 xl:w-96 flex-shrink-0 overflow-y-auto p-4 z-20 max-h-[45vh] lg:max-h-[calc(100vh-54px)]">
+      <div id="dossier-content"></div>
+    </aside>
+
+  </main>
+
+  <!-- ABOUT / OVERVIEW / FEATURES / DATA SOURCES / POLICIES VIEW -->
+  <main id="about-view" class="hidden flex-1 overflow-y-auto">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+
+      <!-- Hero Header -->
+      <section class="card-surface border rounded-2xl p-6 sm:p-8 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">
+            <span>BharatMap Pro</span>
+            <span>·</span>
+            <span>Interactive Cartographic Atlas</span>
+            <span>·</span>
+            <span>UPSC, State PSC & Geography</span>
+          </div>
+          <button onclick="setMode('india')" class="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition hover:opacity-90" style="background-color: var(--accent);">
+            Back to Map →
+          </button>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-3">About BharatMap Pro, Our Data Sources & Platform Policies</h1>
+        <p class="text-sm sm:text-base leading-relaxed mb-6" style="color: var(--text-secondary);">
+          BharatMap Pro is an interactive web atlas built to make Indian and World geography visual, fast, and exam-ready. Explore high-resolution state and district boundaries, physical drainage and mountain systems, economic and climate layers, historical timelines, and global geopolitical regions in one unified workspace.
+        </p>
+
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div class="panel-surface border rounded-xl p-3.5">
+            <div class="text-xl sm:text-2xl font-extrabold" style="color: var(--accent);">28 + 8</div>
+            <div class="text-xs font-medium mt-0.5" style="color: var(--text-muted);">Indian States & Union Territories</div>
+          </div>
+          <div class="panel-surface border rounded-xl p-3.5">
+            <div class="text-xl sm:text-2xl font-extrabold" style="color: var(--accent);">760+</div>
+            <div class="text-xs font-medium mt-0.5" style="color: var(--text-muted);">Interactive District Boundaries</div>
+          </div>
+          <div class="panel-surface border rounded-xl p-3.5">
+            <div class="text-xl sm:text-2xl font-extrabold" style="color: var(--accent);">40+</div>
+            <div class="text-xs font-medium mt-0.5" style="color: var(--text-muted);">Thematic, Economy & History Maps</div>
+          </div>
+          <div class="panel-surface border rounded-xl p-3.5">
+            <div class="text-xl sm:text-2xl font-extrabold" style="color: var(--accent);">190+</div>
+            <div class="text-xs font-medium mt-0.5" style="color: var(--text-muted);">World Countries & Admin Regions</div>
+          </div>
+        </div>
+
+        <!-- Project Admin Card -->
+        <div class="panel-surface border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--text-muted);">Project Administration</div>
+            <div class="text-sm font-bold mt-0.5">@vishnuputtu · <span class="font-normal" style="color: var(--text-secondary);">Project Owner &amp; Maintainer</span></div>
+          </div>
+          <div class="text-xs" style="color: var(--text-secondary);">
+            Have a suggestion, geographical correction, or feedback? Reach out to <span class="font-semibold">@vishnuputtu</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. Complete Features Listing -->
+      <section class="space-y-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--accent);">Platform Capabilities</span>
+          <h2 class="text-xl sm:text-2xl font-bold mt-1">1. Complete Features Listing</h2>
+          <p class="text-sm mt-1" style="color: var(--text-secondary);">Every module in BharatMap Pro is organized around interactive visual study and quick exam revision.</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-base">Explore India Atlas</h3>
+                <button onclick="setMode('india')" class="px-3 py-1 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Open</button>
+              </div>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>28 States and 8 Union Territories with progressive boundaries and district drill-downs.</li>
+                <li>Universal instant search across states, rivers, mountain ranges, passes, parks, and sites.</li>
+                <li>Interactive geodesic distance measurement tool (Haversine km/miles) and exam presets.</li>
+                <li>Dedicated State Dossier and River Basin Inspector with exam-focused geography notes.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-base">Physical, Ecology & Transport Layers</h3>
+                <button onclick="openPreset('physical')" class="px-3 py-1 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Open</button>
+              </div>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>Drainage overlays: Himalayan & Peninsular river systems and river basin notes.</li>
+                <li>Relief & passes: Mountain ranges, major peaks, and strategic Himalayan & Ghat passes.</li>
+                <li>Ecology & heritage: National Parks, Ramsar Wetlands, and UNESCO World Heritage sites.</li>
+                <li>Reference lines: Tropic of Cancer (23.5°N), IST Meridian (82.5°E), and corridors.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-base">Maps+ & Economy Thematic Atlases</h3>
+                <button onclick="setMode('economy')" class="px-3 py-1 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Open</button>
+              </div>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>Maps+: Political Atlas, Rainfall Distribution, Köppen Climate, Soils, Forest Cover, Population Density, and Literacy.</li>
+                <li>Economy: Food & Cash Crops Explorer, Metallic & Non-Metallic Minerals, and Atomic/Energy reserves.</li>
+                <li>Infrastructure: Major Indian Sea Ports, Railway Zones, and International Airports.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-base">History & Art Timeline</h3>
+                <button onclick="setMode('history')" class="px-3 py-1 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Open</button>
+              </div>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>Covers Indus Valley Civilization, Mahajanapadas & Mauryan, Gupta, Chola & Vijayanagara, Mughal & Maratha, and Modern India.</li>
+                <li>Mapped overlays for historical capitals, ancient ports, Ashokan edicts, universities, and forts.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h3 class="font-bold text-base">Interactive World Map</h3>
+                <button onclick="setMode('world')" class="px-3 py-1 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Open</button>
+              </div>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>190+ countries with Natural Earth projection and interactive country inspection.</li>
+                <li>Geopolitical groupings and blocs (G20, BRICS, QUAD, ASEAN, EU, SCO, OPEC, NATO, African Union).</li>
+                <li>World physical & strategic overlays including straits and maritime shipping chokepoints.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-surface border rounded-2xl p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <h3 class="font-bold text-base mb-2">Study, Export & Accessibility Tools</h3>
+              <ul class="text-xs space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+                <li>Three visual themes (Atlas, Light, Dark) and three map label sizes (Default, Large, Extra Large).</li>
+                <li>English and Hindi interface support, Fullscreen Focus mode, and crisp PNG screenshot export.</li>
+                <li>Shareable deep-link URL hashes for specific states, thematic maps, and world views.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Data & Cartographic Sources -->
+      <section class="space-y-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--accent);">Attribution & Datasets</span>
+          <h2 class="text-xl sm:text-2xl font-bold mt-1">2. Data & Cartographic Sources</h2>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">India Political & Districts</div>
+            <div class="font-medium" style="color: var(--accent);">Survey of India / GoI Administrative Boundaries</div>
+            <p style="color: var(--text-secondary);">28 States, 8 Union Territories, and district geometries rendered via open community TopoJSON/GeoJSON packages.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">World Cartography</div>
+            <div class="font-medium" style="color: var(--accent);">Natural Earth Vector Data & World Atlas TopoJSON</div>
+            <p style="color: var(--text-secondary);">Global country polygons, coastlines, and geopolitical groupings (Public Domain / ISC).</p>
+          </div>
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">Thematic & Economic Data</div>
+            <div class="font-medium" style="color: var(--accent);">Census of India, IMD, FSI, NBSS&LUP, GSI & IBM</div>
+            <p style="color: var(--text-secondary);">Population density, literacy, rainfall, Köppen climate zones, soil types, forest cover, crop belts, and mineral reserves.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">Ecology & Heritage</div>
+            <div class="font-medium" style="color: var(--accent);">MoEFCC / WII, Ramsar Convention & UNESCO</div>
+            <p style="color: var(--text-secondary);">National Parks, Wildlife Sanctuaries, Ramsar Wetlands, and World Heritage Sites in India.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">History & Culture</div>
+            <div class="font-medium" style="color: var(--accent);">NCERT Textbooks, ASI & Historical Atlases</div>
+            <p style="color: var(--text-secondary);">Approximate historical era sites, Harappan settlements, Ashokan edicts, ancient trade routes, and cultural landmarks.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-4 space-y-1.5">
+            <div class="font-bold text-sm">Transport & Chokepoints</div>
+            <div class="font-medium" style="color: var(--accent);">PM GatiShakti / MoRTH, OSM & EIA</div>
+            <p style="color: var(--text-secondary);">Exam-perspective highway corridors, 13 major sea ports, and global maritime oil transit chokepoints.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Policies & Disclaimers -->
+      <section class="space-y-4 pb-8">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--accent);">Governance & Transparency</span>
+          <h2 class="text-xl sm:text-2xl font-bold mt-1">3. Policies & Disclaimers</h2>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4 text-xs">
+          <div class="card-surface border rounded-xl p-5 space-y-2">
+            <h3 class="font-bold text-sm">01. Educational Use & Cartographic Accuracy Policy</h3>
+            <p style="color: var(--text-secondary);">Designed strictly for exam preparation, classroom learning, and geographical reference—not navigation or legal surveying. Geometries are generalized for smooth browser rendering, and historical extents represent approximate scholarly reference for UPSC/State PSC revision.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-5 space-y-2">
+            <h3 class="font-bold text-sm">02. Privacy & Local Storage Policy</h3>
+            <p style="color: var(--text-secondary);">No sign-up or personal identity data is required. Display settings (Atlas/Light/Dark theme, label size, English/Hindi language) are saved locally in your browser using localStorage. No name, email, or GPS location is collected.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-5 space-y-2">
+            <h3 class="font-bold text-sm">03. Open Data Attribution & Usage Rights</h3>
+            <p style="color: var(--text-secondary);">Third-party datasets (Natural Earth, OpenStreetMap) remain under their respective Public Domain or ODbL licenses. Exported PNG screenshots may be freely used for personal study notes and non-commercial educational sharing with attribution.</p>
+          </div>
+          <div class="card-surface border rounded-xl p-5 space-y-2">
+            <h3 class="font-bold text-sm">04. Corrections, Updates & Contact</h3>
+            <p style="color: var(--text-secondary);">Administrative districts, Ramsar wetland counts, National Parks, and highway designations are updated progressively. For corrections, suggestions, or feedback, contact Project Admin <span class="font-semibold">@vishnuputtu</span>.</p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-gray-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+<script>
+// ============================================================
+// 1. I18N DICTIONARY (ENGLISH & HINDI)
+// ============================================================
+const I18N = {
+  en: {
+    subtitle: "Interactive Cartographic Atlas",
+    tab_india: "India Atlas",
+    tab_economy: "Maps+ & Economy",
+    tab_history: "History & Art",
+    tab_world: "World Map",
+    tab_quiz: "Exam Quiz",
+    tab_about: "Overview & Policies",
+    measure: "Measure",
+    layers_title: "Map Overlays & Presets",
+    dossier_title: "Atlas Inspector",
+    click_hint: "Click any state, country, or marker to inspect exam notes."
+  },
+  hi: {
+    subtitle: "इंटरैक्टिव कार्टोग्राफिक एटलस",
+    tab_india: "भारत एटलस",
+    tab_economy: "मानचित्र+ एवं अर्थव्यवस्था",
+    tab_history: "इतिहास और कला",
+    tab_world: "विश्व मानचित्र",
+    tab_quiz: "परीक्षा क्विज़",
+    tab_about: "परिचय एवं नीतियाँ",
+    measure: "दूरी मापें",
+    layers_title: "मानचित्र परतें और प्रीसेट",
+    dossier_title: "एटलस निरीक्षक",
+    click_hint: "परीक्षा नोट्स देखने के लिए किसी भी राज्य, देश या चिह्न पर क्लिक करें।"
+  }
+};
+
+// ============================================================
+// 2. GROUNDED GEOGRAPHY & UPSC DATASETS
+// ============================================================
+const STATE_DATA = {
+  "Andhra Pradesh": { capital: "Amaravati", type: "State", slug: "andhra-pradesh", literacy: 67.02, density: 308, climate: "Aw (Tropical Savanna)", soil: "Red & Alluvial", crop: "Rice, Tobacco, Chilli", mineral: "Barytes, Mica, Limestone", note: "Second longest coastline in India (974 km); IST Meridian (82.5°E) passes near Kakinada; Kolleru Lake Ramsar site lies between Godavari & Krishna deltas." },
+  "Arunachal Pradesh": { capital: "Itanagar", type: "State", slug: "arunachal-pradesh", literacy: 65.38, density: 17, climate: "Cwa / H (Mountain)", soil: "Mountain & Forest", crop: "Rice, Maize, Kiwi", mineral: "Coal, Dolomite", note: "Lowest population density in India (17/km², 2011 Census). Easternmost state; Brahmaputra enters India as Siang/Dihang near Gelling." },
+  "Assam": { capital: "Dispur", type: "State", slug: "assam", literacy: 72.19, density: 398, climate: "Cwa (Humid Subtropical)", soil: "Alluvial", crop: "Tea, Rice, Jute", mineral: "Petroleum (Digboi), Coal", note: "Brahmaputra valley hosts Majuli (world's largest river island) and Kaziranga NP (one-horned rhino). Deepor Beel is a Ramsar site." },
+  "Bihar": { capital: "Patna", type: "State", slug: "bihar", literacy: 61.80, density: 1106, climate: "Cwa (Humid Subtropical)", soil: "Alluvial", crop: "Rice, Wheat, Makhana", mineral: "Pyrite, Limestone", note: "Highest population density among Indian states (1,106/km², 2011 Census). Ancient Magadha & Nalanda heartland; Kosi is known as 'Sorrow of Bihar'." },
+  "Chhattisgarh": { capital: "Raipur", type: "State", slug: "chhattisgarh", literacy: 70.28, density: 189, climate: "Aw (Tropical Wet-Dry)", soil: "Red & Yellow", crop: "Rice (Bowl of India)", mineral: "Iron Ore (Bailadila), Coal, Tin", note: "Only state where BOTH the Tropic of Cancer (23.5°N) and IST Meridian (82.5°E) intersect (Koriya/Surajpur region)." },
+  "Goa": { capital: "Panaji", type: "State", slug: "goa", literacy: 88.70, density: 394, climate: "Am (Tropical Monsoon)", soil: "Laterite", crop: "Cashew, Coconut, Rice", mineral: "Iron Ore, Manganese", note: "Smallest state by area; Mormugao is a major natural harbour exporting iron ore; Mandovi & Zuari are principal rivers." },
+  "Gujarat": { capital: "Gandhinagar", type: "State", slug: "gujarat", literacy: 78.03, density: 308, climate: "BSh / BWh (Semi-Arid)", soil: "Black & Alluvial", crop: "Cotton, Groundnut", mineral: "Petroleum, Lignite, Salt", note: "Longest coastline among Indian states (~1,600 km). Gir NP is the sole home of Asiatic Lions; Dholavira & Lothal are key Harappan sites." },
+  "Haryana": { capital: "Chandigarh", type: "State", slug: "haryana", literacy: 75.55, density: 573, climate: "BSh / Cwa", soil: "Alluvial", crop: "Wheat, Rice, Sugarcane", mineral: "Slate, Quartzite", note: "Lowest sex ratio in 2011 Census (879). Rakhigarhi (Hisar) is the largest Harappan site in India; Sultanpur NP is a Ramsar site." },
+  "Himachal Pradesh": { capital: "Shimla", type: "State", slug: "himachal-pradesh", literacy: 82.80, density: 123, climate: "H (Mountain / Alpine)", soil: "Mountain", crop: "Apple, Maize, Potato", mineral: "Rock Salt (Mandi)", note: "Key passes: Rohtang (Atal Tunnel), Bara Lacha La, Shipki La (Sutlej enters India). Renuka Wetland is India's smallest Ramsar site." },
+  "Jharkhand": { capital: "Ranchi", type: "State", slug: "jharkhand", literacy: 66.41, density: 414, climate: "Aw / Cwa", soil: "Red & Laterite", crop: "Rice, Pulses", mineral: "Coal (Jharia), Uranium (Jaduguda), Iron", note: "Chotanagpur Plateau ('Ruhr of India'). Tropic of Cancer passes through Ranchi. Rich in Damodar valley coal & Jaduguda uranium." },
+  "Karnataka": { capital: "Bengaluru", type: "State", slug: "karnataka", literacy: 75.36, density: 319, climate: "Am / Aw / BSh", soil: "Red & Black", crop: "Coffee, Ragi, Silk", mineral: "Gold (Kolar/Hutti), Iron Ore", note: "Leads India in coffee & raw silk. Houses Hampi (Vijayanagara UNESCO) and Bandipur/Nagarhole Tiger Reserves." },
+  "Kerala": { capital: "Thiruvananthapuram", type: "State", slug: "kerala", literacy: 94.00, density: 860, climate: "Am (Tropical Monsoon)", soil: "Laterite & Coastal Alluvial", crop: "Rubber, Spices, Coconut", mineral: "Monazite (Thorium sands)", note: "Highest literacy rate (94.0%) and sex ratio (1,084) in 2011 Census. Silent Valley NP & Vembanad-Kol Ramsar wetland." },
+  "Madhya Pradesh": { capital: "Bhopal", type: "State", slug: "madhya-pradesh", literacy: 69.32, density: 236, climate: "Aw / Cwa", soil: "Black & Red-Yellow", crop: "Soybean, Pulses, Wheat", mineral: "Diamond (Panna), Copper (Malanjkhand)", note: "Largest forest cover by area in India (ISFR). Both Tropic of Cancer & IST pass through MP. Narmada flows west through a rift valley." },
+  "Maharashtra": { capital: "Mumbai", type: "State", slug: "maharashtra", literacy: 82.34, density: 365, climate: "Am / BSh / Aw", soil: "Black (Regur)", crop: "Cotton, Sugarcane, Onion", mineral: "Manganese, Bauxite", note: "Deccan Traps basaltic lava plateau ideal for cotton. Thal Ghat & Bhor Ghat connect Konkan coast to the Deccan." },
+  "Manipur": { capital: "Imphal", type: "State", slug: "manipur", literacy: 76.94, density: 128, climate: "Cwa (Subtropical)", soil: "Red & Alluvial", crop: "Rice, Pineapple", mineral: "Limestone, Chromite", note: "Loktak Lake (Ramsar & Montreux Record) features floating phumdis and Keibul Lamjao, the world's only floating National Park." },
+  "Meghalaya": { capital: "Shillong", type: "State", slug: "meghalaya", literacy: 74.43, density: 132, climate: "Cwb / Am (Wettest)", soil: "Laterite & Red", crop: "Turmeric (Lakadong), Betel", mineral: "Coal, Limestone, Uranium", note: "Garo, Khasi, Jaintia hills (Peninsular Plateau extension). Mawsynram & Cherrapunji record highest global rainfall." },
+  "Mizoram": { capital: "Aizawl", type: "State", slug: "mizoram", literacy: 91.33, density: 52, climate: "Cwa (Subtropical)", soil: "Mountain & Red", crop: "Bamboo, Rice", mineral: "Natural Gas", note: "Highest forest cover percentage among Indian states (ISFR). Tropic of Cancer passes through Mizoram; Blue Mountain (Phawngpui) is highest peak." },
+  "Nagaland": { capital: "Kohima", type: "State", slug: "nagaland", literacy: 79.55, density: 119, climate: "Cwa", soil: "Mountain", crop: "Rice, Naga Mircha", mineral: "Petroleum, Coal", note: "Naga Hills form the watershed between India and Myanmar; Saramati is the highest peak." },
+  "Odisha": { capital: "Bhubaneswar", type: "State", slug: "odisha", literacy: 72.87, density: 270, climate: "Aw (Tropical Savanna)", soil: "Red, Laterite & Deltaic", crop: "Rice, Jute", mineral: "Bauxite, Chromite, Iron Ore", note: "Chilika Lake (Asia's largest brackish lagoon, Ramsar) and Bhitarkanika Mangroves (Olive Ridley turtles). IST passes through Odisha." },
+  "Punjab": { capital: "Chandigarh", type: "State", slug: "punjab", literacy: 75.84, density: 551, climate: "BSh / Cwa", soil: "Alluvial", crop: "Wheat, Rice, Cotton", mineral: "Minor Construction", note: "Land of five rivers (Sutlej, Beas, Ravi in India). Harike Wetland at Beas-Sutlej confluence is a major Ramsar site." },
+  "Rajasthan": { capital: "Jaipur", type: "State", slug: "rajasthan", literacy: 66.11, density: 200, climate: "BWh (Arid Desert)", soil: "Desert / Arid & Alluvial", crop: "Bajra, Mustard, Guar", mineral: "Copper (Khetri), Lead-Zinc, Gypsum", note: "Largest state by area (342,239 km²). Aravalli Range (oldest fold mountains; Guru Shikhar peak). Keoladeo NP is on Montreux Record." },
+  "Sikkim": { capital: "Gangtok", type: "State", slug: "sikkim", literacy: 81.42, density: 86, climate: "H (Alpine / Subtropical)", soil: "Mountain", crop: "Large Cardamom, Organic Tea", mineral: "Copper, Dolomite", note: "Least populous state (2011 Census) & first 100% organic state. Kangchenjunga (8,586 m) & strategic Nathu La / Jelep La passes." },
+  "Tamil Nadu": { capital: "Chennai", type: "State", slug: "tamil-nadu", literacy: 80.09, density: 555, climate: "As / Aw (NE Monsoon)", soil: "Red, Black & Coastal", crop: "Rice, Banana, Cotton", mineral: "Lignite (Neyveli), Magnesite", note: "Receives bulk rainfall from North-East (retreating) monsoon. Highest number of Ramsar sites in India (20). Three major ports." },
+  "Telangana": { capital: "Hyderabad", type: "State", slug: "telangana", literacy: 66.54, density: 312, climate: "BSh / Aw", soil: "Red & Black", crop: "Rice, Cotton, Turmeric", mineral: "Coal (Singareni), Limestone", note: "Formed in 2014 (29th state then, now 28 states). Drained by Godavari and Krishna rivers; Deccan Plateau core." },
+  "Tripura": { capital: "Agartala", type: "State", slug: "tripura", literacy: 87.22, density: 350, climate: "Am / Aw", soil: "Laterite & Alluvial", crop: "Rubber, Rice, Pineapple", mineral: "Natural Gas", note: "Surrounded by Bangladesh on three sides (Zero Line). Tropic of Cancer passes near Udaipur in Tripura." },
+  "Uttar Pradesh": { capital: "Lucknow", type: "State", slug: "uttar-pradesh", literacy: 67.68, density: 829, climate: "Cwa (Humid Subtropical)", soil: "Alluvial (Khadar & Bhangar)", crop: "Wheat, Sugarcane, Potato", mineral: "Limestone, Silica Sand", note: "Most populous state (19.98 crore, 2011 Census) & shares borders with 8 states + 1 UT. IST Meridian passes through Mirzapur." },
+  "Uttarakhand": { capital: "Dehradun", type: "State", slug: "uttarakhand", literacy: 78.82, density: 189, climate: "H (Mountain)", soil: "Mountain", crop: "Basmati, Millets", mineral: "Magnesite, Limestone", note: "Origin of Ganga (Gangotri) & Yamuna (Yamunotri). Lipulekh, Mana & Niti passes; Jim Corbett NP (India's first NP, 1936)." },
+  "West Bengal": { capital: "Kolkata", type: "State", slug: "west-bengal", literacy: 76.26, density: 1028, climate: "Aw / Cwa", soil: "Alluvial & Deltaic", crop: "Rice, Jute, Tea (Darjeeling)", mineral: "Coal (Raniganj)", note: "Sundarbans (world's largest mangrove forest, UNESCO & Ramsar). Tropic of Cancer crosses Nadia/Purulia." },
+  "Jammu and Kashmir": { capital: "Srinagar / Jammu", type: "Union Territory", slug: "jammu-and-kashmir", literacy: 67.16, density: 124, climate: "H / Cfa", soil: "Mountain & Karewa", crop: "Saffron, Apple, Walnut", mineral: "Sapphire, Limestone", note: "Karewa lacustrine deposits ideal for Zafran (saffron). Wular Lake (largest freshwater lake in India, Ramsar); Zoji La & Banihal passes." },
+  "Ladakh": { capital: "Leh", type: "Union Territory", slug: "ladakh", literacy: 68.00, density: 3, climate: "BWk (Cold Desert)", soil: "Cold Arid", crop: "Barley, Apricot", mineral: "Borax, Geothermal", note: "Largest UT by area. Karakoram, Ladakh & Zanskar ranges; Siachen Glacier, Pangong Tso, Hemis NP, Khardung La & Umling La." },
+  "Delhi": { capital: "New Delhi", type: "Union Territory", slug: "delhi", literacy: 86.21, density: 11320, climate: "BSh / Cwa", soil: "Alluvial", crop: "Urban / Peri-urban", mineral: "Quartzite", note: "Highest population density in India (11,320/km²). Located on the Yamuna river & northernmost Aravalli Ridge." },
+  "Andaman and Nicobar Islands": { capital: "Port Blair", type: "Union Territory", slug: "andaman-and-nicobar-islands", literacy: 86.63, density: 46, climate: "Am (Tropical)", soil: "Coastal & Forest", crop: "Coconut, Spices", mineral: "Offshore Gas", note: "10° Channel separates Andaman from Nicobar. Indira Point (Great Nicobar) is India's southernmost point; Barren Island is India's only active volcano." },
+  "Chandigarh": { capital: "Chandigarh", type: "Union Territory", slug: "chandigarh", literacy: 86.05, density: 9258, climate: "Cwa", soil: "Alluvial", crop: "Urban", mineral: "None", note: "Joint capital of Punjab & Haryana, designed by Le Corbusier at the foothills of Shivaliks." },
+  "Dadra and Nagar Haveli and Daman and Diu": { capital: "Daman", type: "Union Territory", slug: "dnh-and-dd", literacy: 81.50, density: 970, climate: "Aw", soil: "Coastal Alluvial", crop: "Rice, Mango", mineral: "None", note: "Merged into a single Union Territory in January 2020 along the Gujarat/Maharashtra coast." },
+  "Lakshadweep": { capital: "Kavaratti", type: "Union Territory", slug: "lakshadweep", literacy: 91.85, density: 2149, climate: "Am (Tropical Coral)", soil: "Coral Sand", crop: "Coconut", mineral: "Coral / Marine", note: "Smallest UT by area (32 km²), composed of coral atolls. 9° Channel separates Minicoy from Lakshadweep; 8° Channel separates Minicoy from Maldives." },
+  "Puducherry": { capital: "Puducherry", type: "Union Territory", slug: "puducherry", literacy: 85.85, density: 2547, climate: "As (Tropical)", soil: "Coastal Alluvial", crop: "Rice, Sugarcane", mineral: "Lignite", note: "Comprises 4 enclaves across 3 states: Puducherry & Karaikal (TN), Yanam (AP), and Mahe (Kerala)." }
+};
+
+
+const _STATE_EXTRA = {"Andhra Pradesh": ["Tobacco (#1 in India), Chillies, Barytes, Aquaculture; #2 in Rice/Banana/Mango", "Satavahanas (Amaravati), Ikshvakus, Eastern Chalukyas, Vijayanagara Empire, and Lepakshi art."], "Arunachal Pradesh": ["Kiwi, Large Cardamom, Hydropower potential, Orchids", "Ancient Kamrupa ties; Tawang Monastery (1681, largest in India); McMahon Line (1914)."], "Assam": ["Tea (~50% of India's output, #1), Digboi (oldest oilfield), Muga Silk (GI)", "Ahom Kingdom (600-year rule, resisted Mughals), Kamrupa Dynasty, Srimanta Sankardev's Neo-Vaishnavism."], "Bihar": ["Makhana (#1), Lychee (#1), Maize (#3), Pyrite", "Cradle of Magadha, Maurya & Gupta empires; Nalanda & Vikramshila universities; Champaran Satyagraha (1917)."], "Chhattisgarh": ["Tin (#1), Iron Ore (Bailadila), Coal, Rice ('Bowl of Central India')", "Dakshina Kosala region; Kalachuri & Kakatiya dynasties; Bastar tribal heritage."], "Goa": ["Iron Ore exports (Mormugao), Cashew, Tourism", "Kadamba dynasty, Vijayanagara rule, Portuguese colony (1510\u20131961, Operation Vijay)."], "Gujarat": ["Groundnut (#1, ~43.7%), Salt (#1), Cotton (#2), Petrochemicals", "Indus Valley hubs (Dholavira, Lothal), Solanki Dynasty (Rani ki Vav), Dandi Salt March (1930)."], "Haryana": ["Basmati Rice exports, Automobiles, Dairy & Sports goods", "Vedic Saraswati-Drishadvati region; Rakhigarhi (largest IVC site in India); 3 Battles of Panipat."], "Himachal Pradesh": ["Apple (#2), Hydropower, Rock Salt (Mandi)", "Hill states (Kangra, Chamba, Kullu); Kangra miniature paintings; Shimla as British summer capital."], "Jharkhand": ["Uranium (Jaduguda), Coal (Jharia), Iron Ore, Tasar Silk", "Chotanagpur Santhal & Munda uprisings (Birsa Munda Ulgulan, 1899\u20131900)."], "Karnataka": ["Coffee (#1, ~70%), Raw Silk (#1), Sunflower (#1), Gold, IT & Biotech", "Chalukyas (Badami), Rashtrakutas, Hoysalas (Belur-Halebidu), Vijayanagara Empire (Hampi)."], "Kerala": ["Natural Rubber (#1), Black Pepper & Cardamom, Monazite/Thorium sands", "Chera Dynasty, Muziris ancient port, Travancore & Kochi; Vaikom Satyagraha."], "Madhya Pradesh": ["Total Pulses (#1), Maize (#1), Diamond (Panna #1), Copper (Malanjkhand), Forest Area (#1)", "Mauryan Sanchi Stupa, Bhimbetka rock shelters, Chandela Khajuraho temples, Holkars & Scindias."], "Maharashtra": ["Cotton (#1), Soyabean (#1, ~48.3%), Tur (#1), Gram (#1), Onion (#1), Banana (#1)", "Satavahanas, Ajanta-Ellora caves, Chhatrapati Shivaji Maharaj's Maratha Empire (Raigad), 1885 INC session."], "Manipur": ["Black Rice (Chak-Hao GI), Handloom, Loktak fisheries", "Ancient Kangleipak Kingdom; Anglo-Manipur War (1891); INA hoisted Tricolour at Moirang (1944)."], "Meghalaya": ["Lakadong Turmeric (GI), Coal, Limestone, Highest Rainfall", "Khasi, Jaintia & Garo matrilineal kingdoms; U Tirot Sing's Anglo-Khasi resistance (1829)."], "Mizoram": ["Highest Forest Cover % (#1), Bamboo handicrafts", "Lushai Hills heritage; Mizo Peace Accord (1986)."], "Nagaland": ["Naga Mircha (King Chilli GI), Bamboo crafts", "Hornbill heritage; Battle of Kohima (1944, WWII turning point in Asia)."], "Odisha": ["Bauxite (#1), Chromite (#1), Iron Ore (#1), Manganese", "Kalinga War (261 BCE, Dhauli), Eastern Ganga (Konark, Jagannath Puri), Paika Rebellion (1817)."], "Punjab": ["Wheat (#3, highest per-hectare yield), Rice, Hosiery & Cycles", "Indus Valley (Ropar), Sikh Misls & Maharaja Ranjit Singh's empire, Jallianwala Bagh (1919)."], "Rajasthan": ["Total Oilseeds (#1), Mustard (#1), Bajra (#1), Nutri-Cereals (#1), Copper & Lead-Zinc", "Kalibangan (IVC), Rajput kingdoms (Mewar, Marwar, Amber), Haldighati (1576), Hill Forts (UNESCO)."], "Sikkim": ["Large Cardamom (#1), 1st 100% Organic State in India", "Namgyal Chogyal dynasty (1642\u20131975); merged with India via 36th Amendment (1975)."], "Tamil Nadu": ["Bananas (#2), Coconut (#2), Lignite (Neyveli), Automobiles & Leather", "Sangam Age (Chera, Chola, Pandya), Pallavas (Mahabalipuram), Great Living Chola Temples."], "Telangana": ["Rice (#2, 17.45 mt), Cotton (#3), Turmeric, Pharma & IT", "Kakatiya Dynasty (Warangal Fort, Ramappa Temple UNESCO), Qutb Shahi & Asaf Jahi (Hyderabad)."], "Tripura": ["Natural Rubber (#2), Pineapple (Queen GI), Bamboo", "Manikya Dynasty (Ujjayanta Palace, Neermahal); Unakoti rock-cut sculptures."], "Uttar Pradesh": ["Total Foodgrains (#1), Rice (#1, 20.76 mt), Wheat (#1, 35.65 mt), Sugarcane (#1, ~48.6%), Potato (#1), Mango (#1)", "Kosala, Kashi, Sarnath, Kushan/Gupta sites, Agra & Fatehpur Sikri, 1857 Revolt (Meerut/Lucknow)."], "Uttarakhand": ["Basmati, Herbs, Hydropower & Eco-tourism", "Katyuri & Chand dynasties; Garhwal/Kumaon; Chipko Movement (1973)."], "West Bengal": ["Jute & Mesta (#1, ~79.9%), Tea (#2, Darjeeling GI), Rice (#3)", "Pala & Sena dynasties, Murshidabad, Bengal Renaissance, 1905 Swadeshi Movement."], "Jammu and Kashmir": ["Saffron (Pampore Karewa GI), Apples (#1), Walnuts", "Karkota Dynasty (Martand Sun Temple), Kalhana's Rajatarangini, Mughal gardens."], "Ladakh": ["Apricots, Pashmina Wool, Geothermal potential", "Namgyal Dynasty (Leh Palace), ancient Silk Route crossroads, Hemis Monastery."], "Delhi": ["Services, IT, Trade & Administrative Capital", "Indraprastha, Delhi Sultanate (Qutb Minar), Mughal Shahjahanabad (Red Fort), 1911 Imperial Capital."], "Andaman and Nicobar Islands": ["Coconut, Marine fisheries, Strategic Indo-Pacific hub", "Indigenous tribes (Sentinelese, Jarawa, Onge); Cellular Jail (Kala Pani); Netaji's 1943 visit."], "Chandigarh": ["Urban Planning & Tertiary Services", "Designed by Le Corbusier in the 1950s (Capitol Complex UNESCO site)."], "Dadra and Nagar Haveli and Daman and Diu": ["Textiles, Plastics & Coastal Fisheries", "Portuguese enclaves liberated in 1954 & 1961; merged into one UT in 2020."], "Lakshadweep": ["Coconut, Tuna Fisheries, Coral Atoll Eco-tourism", "Ancient maritime trade links with Cheras & Arab merchants; coral island heritage."], "Puducherry": ["Rice, Textiles, Sri Aurobindo Ashram heritage", "Ancient Roman trade port (Arikamedu); French colonial settlement merged in 1954/1962."]};
+Object.entries(_STATE_EXTRA).forEach(([k, v]) => { if (STATE_DATA[k]) { STATE_DATA[k].topProducer = v[0]; STATE_DATA[k].history = v[1]; } });
+
+// Neighboring Countries of India (7 Land + 2 Maritime)
+const NEIGHBORS_DATA = {
+  "Bangladesh": { capital: "Dhaka", borderKm: "4,096.7 km (Longest)", line: "Radcliffe Line", force: "BSF", states: ["West Bengal", "Assam", "Meghalaya", "Tripura", "Mizoram"], note: "Shares India's longest international land border; Teesta & Ganga (Padma) river basins; Sundarbans delta." },
+  "China": { capital: "Beijing", borderKm: "3,488 km", line: "LAC / McMahon Line (East)", force: "ITBP", states: ["Ladakh", "Himachal Pradesh", "Uttarakhand", "Sikkim", "Arunachal Pradesh"], note: "Separated into Western (Ladakh), Middle (HP/UK), and Eastern (Sikkim/Arunachal) sectors." },
+  "Pakistan": { capital: "Islamabad", borderKm: "3,323 km", line: "Radcliffe Line / LoC", force: "BSF & Indian Army", states: ["Gujarat", "Rajasthan", "Punjab", "Jammu and Kashmir", "Ladakh"], note: "Indus Waters Treaty (1960) governs Indus, Jhelum, Chenab, Ravi, Beas & Sutlej." },
+  "Nepal": { capital: "Kathmandu", borderKm: "1,751 km", line: "Open Border (1950 Treaty)", force: "SSB", states: ["Uttarakhand", "Uttar Pradesh", "Bihar", "West Bengal", "Sikkim"], note: "1950 Treaty of Peace & Friendship; Lipulekh & Kalapani tri-junction in Uttarakhand." },
+  "Myanmar": { capital: "Naypyidaw", borderKm: "1,643 km", line: "1967 Boundary Agreement", force: "Assam Rifles", states: ["Arunachal Pradesh", "Nagaland", "Manipur", "Mizoram"], note: "Patkai, Naga & Lushai hills watershed; Kaladan Multi-Modal Transit Project." },
+  "Bhutan": { capital: "Thimphu", borderKm: "699 km", line: "Open Border (2007 Treaty)", force: "SSB", states: ["Sikkim", "West Bengal", "Assam", "Arunachal Pradesh"], note: "India's shortest friendly land border; Doklam tri-junction lies near Sikkim-Bhutan-China." },
+  "Afghanistan": { capital: "Kabul", borderKm: "106 km", line: "Durand Line (Wakhan Corridor)", force: "Not held physically", states: ["Ladakh"], note: "Shortest land border via Gilgit-Baltistan (Ladakh UT) in the Pamir/Karakoram region." },
+  "Sri Lanka": { capital: "Sri Jayawardenepura Kotte / Colombo", borderKm: "Maritime Border", line: "Palk Strait & Gulf of Mannar", force: "Indian Coast Guard / Navy", states: ["Tamil Nadu"], note: "Separated from Tamil Nadu by Palk Strait, Adam's Bridge (Ram Setu), and Gulf of Mannar." },
+  "Maldives": { capital: "Malé", borderKm: "Maritime Border", line: "8° Channel", force: "Indian Coast Guard / Navy", states: ["Lakshadweep"], note: "Eight Degree Channel separates Minicoy Island (Lakshadweep, India) from the Maldives." }
+};
+const NEIGHBOR_COORDS = {
+  "Pakistan": [69.5, 30.0],
+  "Afghanistan": [66.5, 34.5],
+  "China": [86.0, 34.0],
+  "Nepal": [84.1, 28.4],
+  "Bhutan": [90.4, 27.5],
+  "Bangladesh": [90.3, 23.8],
+  "Myanmar": [96.2, 21.5],
+  "Sri Lanka": [80.7, 7.8]
+};
+
+
+// Normalize GeoJSON/TopoJSON state names to our STATE_DATA keys
+function normalizeStateName(raw) {
+  if (!raw) return "";
+  const s = raw.trim();
+  const map = {
+    "Orissa": "Odisha",
+    "Uttaranchal": "Uttarakhand",
+    "NCT of Delhi": "Delhi",
+    "Jammu & Kashmir": "Jammu and Kashmir",
+    "Andaman & Nicobar Island": "Andaman and Nicobar Islands",
+    "Andaman & Nicobar": "Andaman and Nicobar Islands",
+    "Dadra and Nagar Haveli": "Dadra and Nagar Haveli and Daman and Diu",
+    "Daman and Diu": "Dadra and Nagar Haveli and Daman and Diu",
+    "Tamilnadu": "Tamil Nadu"
+  };
+  return map[s] || s;
+}
+
+
+// Polity, High Courts, Schedules & GI Tags per State
+const STATE_POLITY = {
+  "Andhra Pradesh": { hc: "AP High Court (Amaravati, 2019)", seats: "25 LS / 11 RS", schedule: "5th Schedule · Art. 371D/E", gi: "Tirupati Laddu, Kondapalli Toys, Guntur Sannam Chilli" },
+  "Arunachal Pradesh": { hc: "Gauhati HC (Itanagar Bench)", seats: "2 LS / 1 RS", schedule: "Art. 371H", gi: "Arunachal Orange, Idu Mishmi Textiles" },
+  "Assam": { hc: "Gauhati High Court (Shared)", seats: "14 LS / 7 RS", schedule: "6th Schedule (3 Councils)", gi: "Muga Silk, Assam Orthodox Tea, Kaji Nemu" },
+  "Bihar": { hc: "Patna High Court", seats: "40 LS / 16 RS", schedule: "General", gi: "Mithila Makhana, Shahi Litchi, Madhubani Painting" },
+  "Chhattisgarh": { hc: "Chhattisgarh HC (Bilaspur)", seats: "11 LS / 5 RS", schedule: "5th Schedule", gi: "Jeeraphool Rice, Bastar Dhokra" },
+  "Goa": { hc: "Bombay HC (Panaji Bench)", seats: "2 LS / 1 RS", schedule: "Art. 371I", gi: "Feni, Khola Chilli, Goan Bebinca" },
+  "Gujarat": { hc: "Gujarat HC (Ahmedabad)", seats: "26 LS / 11 RS", schedule: "5th Schedule · Art. 371", gi: "Patan Patola, Gir Kesar Mango, Kutch Embroidery" },
+  "Haryana": { hc: "Punjab & Haryana HC (Chandigarh)", seats: "10 LS / 5 RS", schedule: "General", gi: "Phulkari (shared)" },
+  "Himachal Pradesh": { hc: "Himachal Pradesh HC (Shimla)", seats: "4 LS / 3 RS", schedule: "5th Schedule", gi: "Kangra Tea, Kullu Shawl, Chamba Rumal" },
+  "Jharkhand": { hc: "Jharkhand HC (Ranchi)", seats: "14 LS / 6 RS", schedule: "5th Schedule", gi: "Sohrai Khovar Painting" },
+  "Karnataka": { hc: "Karnataka HC (Bengaluru)", seats: "28 LS / 12 RS", schedule: "Art. 371J (Kalyana-Karnataka)", gi: "Mysore Silk, Coorg Arabica Coffee, Channapatna Toys" },
+  "Kerala": { hc: "Kerala HC (Ernakulam · +Lakshadweep)", seats: "20 LS / 9 RS", schedule: "General", gi: "Malabar Pepper, Aranmula Kannadi, Navara Rice" },
+  "Madhya Pradesh": { hc: "MP High Court (Jabalpur)", seats: "29 LS / 11 RS", schedule: "5th Schedule", gi: "Chanderi Fabric, Gond Painting, Sharbati Wheat" },
+  "Maharashtra": { hc: "Bombay HC (+Goa, DNH&DD)", seats: "48 LS / 19 RS", schedule: "5th Schedule · Art. 371", gi: "Alphonso Mango, Kolhapuri Chappal, Nashik Valley Wine" },
+  "Manipur": { hc: "Manipur High Court (Imphal)", seats: "2 LS / 1 RS", schedule: "Art. 371C", gi: "Chak-Hao Black Rice, Sirarakhong Hathei Chilli" },
+  "Meghalaya": { hc: "Meghalaya High Court (Shillong)", seats: "2 LS / 1 RS", schedule: "6th Schedule (3 Councils)", gi: "Lakadong Turmeric, Khasi Mandarin" },
+  "Mizoram": { hc: "Gauhati HC (Aizawl Bench)", seats: "1 LS / 1 RS", schedule: "6th Schedule · Art. 371G", gi: "Mizo Chilli, Pawndum" },
+  "Nagaland": { hc: "Gauhati HC (Kohima Bench)", seats: "1 LS / 1 RS", schedule: "Art. 371A", gi: "Naga Mircha (King Chilli), Chakhesang Shawl" },
+  "Odisha": { hc: "Orissa High Court (Cuttack)", seats: "21 LS / 10 RS", schedule: "5th Schedule", gi: "Konark Stone Carving, Odisha Rasagola, Kandhamal Haladi" },
+  "Punjab": { hc: "Punjab & Haryana HC (Chandigarh)", seats: "13 LS / 7 RS", schedule: "General", gi: "Phulkari" },
+  "Rajasthan": { hc: "Rajasthan HC (Jodhpur)", seats: "25 LS / 10 RS", schedule: "5th Schedule", gi: "Makrana Marble, Blue Pottery of Jaipur, Bikaneri Bhujia" },
+  "Sikkim": { hc: "Sikkim High Court (Gangtok)", seats: "1 LS / 1 RS", schedule: "Art. 371F", gi: "Dalle Khursani, Sikkim Large Cardamom" },
+  "Tamil Nadu": { hc: "Madras HC (+Puducherry)", seats: "39 LS / 18 RS", schedule: "General", gi: "Kanchipuram Silk, Madurai Malli, Thanjavur Art Plate" },
+  "Telangana": { hc: "Telangana HC (Hyderabad)", seats: "17 LS / 7 RS", schedule: "5th Schedule · Art. 371D/E", gi: "Pochampally Ikat, Hyderabadi Haleem, Nirmal Toys" },
+  "Tripura": { hc: "Tripura High Court (Agartala)", seats: "2 LS / 1 RS", schedule: "6th Schedule (TTAADC)", gi: "Tripura Queen Pineapple" },
+  "Uttar Pradesh": { hc: "Allahabad HC (Lucknow Bench)", seats: "80 LS / 31 RS (Max)", schedule: "General", gi: "Banarasi Brocade & Saree, Malihabadi Dusseheri Mango" },
+  "Uttarakhand": { hc: "Uttarakhand HC (Nainital)", seats: "5 LS / 3 RS", schedule: "General", gi: "Uttarakhand Tejpat, Aipan Art" },
+  "West Bengal": { hc: "Calcutta HC (+A&N Islands)", seats: "42 LS / 16 RS", schedule: "General", gi: "Darjeeling Tea (India's 1st GI, 2004), Banglar Rasogolla" },
+  "Jammu and Kashmir": { hc: "J&K and Ladakh HC (Shared)", seats: "5 LS / 4 RS", schedule: "Union Territory", gi: "Kashmir Saffron, Pashmina, Kashmiri Walnut Wood" },
+  "Ladakh": { hc: "J&K and Ladakh HC (Shared)", seats: "1 LS / 0 RS", schedule: "Union Territory", gi: "Ladakh Apricot (Raktsey Karpo), Ladakh Pashmina" },
+  "Delhi": { hc: "Delhi High Court (Only UT w/ own HC)", seats: "7 LS / 3 RS", schedule: "NCT (Art. 239AA)", gi: "—" },
+  "Andaman and Nicobar Islands": { hc: "Calcutta HC (Port Blair Bench)", seats: "1 LS / 0 RS", schedule: "Union Territory", gi: "Nicobari Hut" },
+  "Chandigarh": { hc: "Punjab & Haryana HC", seats: "1 LS / 0 RS", schedule: "Union Territory", gi: "—" },
+  "Dadra and Nagar Haveli and Daman and Diu": { hc: "Bombay High Court", seats: "2 LS / 0 RS", schedule: "Union Territory", gi: "—" },
+  "Lakshadweep": { hc: "Kerala High Court", seats: "1 LS / 0 RS", schedule: "Union Territory", gi: "—" },
+  "Puducherry": { hc: "Madras High Court", seats: "1 LS / 3 RS (Nom.)", schedule: "Union Territory", gi: "Villiyanur Terracotta" }
+};
+
+// Tributaries per River
+const RIVER_TRIBUTARIES = {
+  "indus": { left: "Jhelum, Chenab, Ravi, Beas, Sutlej (Panjnad), Zanskar", right: "Shyok, Gilgit, Kabul, Kurram, Gomal" },
+  "ganga": { left: "Ramganga, Gomti, Ghaghara, Gandak, Kosi, Mahananda", right: "Yamuna, Son, Punpun, Damodar (via Hooghly)" },
+  "yamuna": { left: "Hindon, Tons, Giri", right: "Chambal, Sind, Betwa, Ken" },
+  "brahmaputra": { left: "Dibang, Lohit, Dhansiri, Kopili", right: "Subansiri, Kameng, Manas, Sankosh, Teesta" },
+  "narmada": { left: "Burhner, Banjar, Sher, Shakkar, Tawa", right: "Hiran, Tendoni, Barna, Kolar" },
+  "tapi": { left: "Vaghur, Amravati, Girna, Purna", right: "Suki, Gomai, Arunavati" },
+  "mahanadi": { left: "Seonath, Hasdeo, Mand, Ib", right: "Ong, Tel, Jonk" },
+  "godavari": { left: "Purna, Pranhita (Wardha+Wainganga), Indravati, Sabari", right: "Pravara, Manjira, Manair" },
+  "krishna": { left: "Bhima, Musi, Munneru", right: "Koyna, Panchganga, Ghataprabha, Malaprabha, Tungabhadra" },
+  "kaveri": { left: "Harangi, Hemavati, Shimsha, Arkavati", right: "Lakshmana Tirtha, Kabini, Bhavani, Noyyal, Amaravati" }
+};
+
+// Mountain Ranges & Coastal Plains
+const RANGES_AND_COASTS = [
+  { name: "Karakoram Range", type: "Range", coords: [[74.5, 36.2], [76.5, 35.8], [78.2, 35.1]], info: "Trans-Himalayan range; K2 (Godwin-Austen, 8,611 m) & Siachen Glacier." },
+  { name: "Ladakh Range", type: "Range", coords: [[75.8, 34.8], [77.6, 34.2], [79.0, 33.4]], info: "Trans-Himalayan range north of Indus; Khardung La pass." },
+  { name: "Zanskar Range", type: "Range", coords: [[75.5, 34.1], [77.2, 33.4], [78.6, 32.5]], info: "Separates Zanskar/Ladakh from Kashmir & Himachal." },
+  { name: "Pir Panjal Range", type: "Range", coords: [[74.0, 34.2], [75.3, 33.5], [77.2, 32.4]], info: "Longest range of Lesser Himalayas; Banihal & Rohtang passes." },
+  { name: "Aravalli Range", type: "Range", coords: [[72.7, 24.6], [74.5, 26.2], [76.8, 28.2]], info: "Oldest fold mountains in India (Precambrian); Guru Shikhar (1,722 m, Mt Abu)." },
+  { name: "Vindhya Range", type: "Range", coords: [[74.5, 22.6], [78.0, 23.4], [82.0, 24.5]], info: "Escarpment separating North & Peninsular India; north of Narmada rift." },
+  { name: "Satpura Range", type: "Range", coords: [[74.0, 21.6], [78.4, 22.4], [81.7, 22.7]], info: "Horst block mountain between Narmada & Tapi; Dhupgarh (1,350 m) is highest peak." },
+  { name: "Western Ghats (Sahyadri)", type: "Range", coords: [[73.5, 20.5], [73.8, 17.5], [75.0, 14.5], [76.5, 11.4], [77.2, 8.8]], info: "UNESCO Biodiversity Hotspot; Anamudi (2,695 m, highest peak in Peninsular India)." },
+  { name: "Eastern Ghats", type: "Range", coords: [[85.0, 19.8], [82.5, 17.8], [79.5, 14.5], [78.0, 11.8]], info: "Discontinuous hills eroded by Mahanadi, Godavari, Krishna, Kaveri; Jindhagada Peak." },
+  { name: "Konkan Coast", type: "Coast", coords: [[72.8, 20.1], [73.3, 17.0], [73.8, 15.0]], info: "Western coastal plain from Daman to Goa; rocky & indented." },
+  { name: "Malabar Coast", type: "Coast", coords: [[75.0, 12.5], [76.2, 10.0], [77.0, 8.4]], info: "Kerala coast famous for Kayals (backwaters) like Vembanad & Ashtamudi." },
+  { name: "Coromandel Coast", type: "Coast", coords: [[80.3, 13.5], [79.8, 11.0], [78.8, 9.2]], info: "SE Tamil Nadu/South AP coast; receives winter rainfall from NE Monsoon." },
+  { name: "Northern Circars & Utkal", type: "Coast", coords: [[86.8, 21.2], [84.8, 19.2], [82.2, 16.8], [80.4, 15.5]], info: "Odisha (Utkal) & Andhra (Northern Circars) plains; Chilika & Kolleru lakes." }
+];
+
+
+// High-Yield UPSC / SSC / State PSC District Dossiers
+const DISTRICT_FACTS = {
+  "Visakhapatnam": { top: "Steel (RINL), Deepest Natural Port, Naval HQ", history: "Ancient Kalinga & Eastern Chalukya port; Simhachalam Temple.", geo: "Eastern Ghats (Dolphin's Nose), Araku Valley & Borra Caves.", note: "Hosts Eastern Naval Command HQ and India's deepest landlocked port." },
+  "Tirupati": { top: "Pilgrimage Economy, Electronics Manufacturing", history: "Pallava, Chola & Vijayanagara patronage (Sri Venkateswara Temple).", geo: "Seshachalam Hills (Red Sanders endemic habitat) & Sriharikota nearby.", note: "Tirupati Laddu holds a GI tag; Seshachalam is a Biosphere Reserve." },
+  "Kurnool": { top: "Limestone, Cement, Groundnut & Cotton", history: "First capital of Andhra State (1953); Belum Caves.", geo: "Tungabhadra & Handri rivers; Nallamala Hills.", note: "Belum Caves is the second largest cave system in the Indian subcontinent." },
+  "Guntur": { top: "Chillies (#1 market), Tobacco, Cotton", history: "Amaravati Buddhist Stupa (Satavahana capital) nearby.", geo: "Krishna River delta; Kondaveedu Fort.", note: "Guntur Sannam Chilli is a famous GI-tagged spice." },
+  "East Godavari": { top: "Rice ('Rice Bowl of AP'), Coconut, Oil & Natural Gas", history: "Rajahmundry (Raja Mahendravaram) — birthplace of Telugu literary renaissance.", geo: "Godavari River (Dowleswaram Barrage) & Coringa Mangroves.", note: "KG Basin offshore natural gas & Coringa Wildlife Sanctuary." },
+  "Kachchh": { top: "Salt (#1), Lignite, Wind/Solar Parks, Kandla & Mundra Ports", history: "Dholavira (UNESCO Harappan site) & Rann heritage.", geo: "Great & Little Rann of Kutch; Banni Grasslands; Wild Ass Sanctuary.", note: "Largest district in India by area (45,674 km²); Tropic of Cancer crosses it." },
+  "Surat": { top: "Diamond Cutting & Polishing (#1 globally), Textiles", history: "Major Mughal & early British East India Company port (1612).", geo: "Tapi (Tapti) River estuary; Hazira industrial belt.", note: "Known as the Diamond City & Silk City of India." },
+  "Pune": { top: "Automobiles, IT, Education ('Oxford of the East')", history: "Maratha Empire administrative seat (Shaniwar Wada); Aga Khan Palace.", geo: "Mula-Mutha rivers; Western Ghats (Sahyadri) & Bhor Ghat.", note: "Home to NDA Khadakwasla and National Chemical Laboratory." },
+  "Raigad": { top: "Alibaug coastal tourism, Petrochemicals (Nagothane)", history: "Raigad Fort — Coronation capital of Chhatrapati Shivaji Maharaj (1674).", geo: "Konkan coast & Sahyadri escarpment.", note: "Key Maratha hill fort & historic sea-fortress (Janjira nearby)." },
+  "Nagpur": { top: "Oranges (GI), Cotton, Logistics ('Zero Mile Centre')", history: "Bhonsle Marathas; 1920 INC Session; Deekshabhoomi.", geo: "Deccan Plateau; Pench Tiger Reserve nearby.", note: "Geographical centre of India (Zero Mile Stone) & winter capital of Maharashtra." },
+  "Thane": { top: "Industrial & Textile hub, Urban agglomeration", history: "1853 — India's first passenger railway ran from Bombay to Thane.", geo: "Ulhas River, Sanjay Gandhi NP & Thane Creek Flamingo Sanctuary (Ramsar).", note: "One of India's most populous districts (2011 Census)." },
+  "Leh": { top: "Apricot, Pashmina, Solar/Geothermal, Eco-tourism", history: "Namgyal Dynasty (Leh Palace); Silk Route trade hub.", geo: "Indus & Shyok valleys; Pangong Tso, Khardung La & Hemis NP.", note: "India's largest UT capital; Cold Desert climate (BWk)." },
+  "Srinagar": { top: "Kashmir Saffron (Pampore nearby), Pashmina, Walnut Wood", history: "Founded by Ashoka (Pravarasena); Mughal Nishat & Shalimar Bagh.", geo: "Jhelum River, Dal Lake & Dachigam NP (Hangul).", note: "Summer capital of Jammu & Kashmir." },
+  "Kullu": { top: "Apples, Kullu Shawl (GI), Hydropower", history: "Ancient Kuluta Kingdom; Raghunathji & Bijli Mahadev.", geo: "Beas River valley; Rohtang Pass (Atal Tunnel) & Great Himalayan NP (UNESCO).", note: "Great Himalayan National Park is a UNESCO Natural World Heritage Site." },
+  "Chamoli": { top: "Herbs, Hydropower, Eco-pilgrimage", history: "Birthplace of the Chipko Movement (1973, Reni village, Gaura Devi).", geo: "Alaknanda River, Valley of Flowers NP (UNESCO), Nanda Devi & Mana Pass.", note: "Badrinath & Hemkund Sahib; critical Himalayan ecology zone." },
+  "Pithoragarh": { top: "Woollens, Rajma, Strategic border trade", history: "Katyuri & Chand dynasties; Kailash-Mansarovar route.", geo: "Kali (Sharda) River; Lipulekh Pass (India-Nepal-China tri-junction).", note: "Known as 'Little Kashmir'; Askot Musk Deer Sanctuary." },
+  "Jaisalmer": { top: "Wind & Solar Energy, Limestone, Desert Tourism", history: "Bhati Rajput capital; Sonar Quila (UNESCO Hill Fort).", geo: "Thar Desert & Desert National Park (Great Indian Bustard).", note: "Receives <100 mm annual rainfall; Pokhran nuclear test site nearby." },
+  "Sawai Madhopur": { top: "Guava, Tourism, Mustard", history: "Ranthambore Fort (UNESCO Hill Fort, Hammir Dev Chauhan).", geo: "Junction of Aravalli & Vindhya ranges; Chambal & Banas rivers.", note: "Ranthambore National Park & Tiger Reserve." },
+  "Bharatpur": { top: "Mustard, Honey, Bird Eco-tourism", history: "Jat Kingdom (Maharaja Suraj Mal); Lohagarh Fort.", geo: "Keoladeo National Park (UNESCO & Montreux Record Ramsar site).", note: "Confluence of Gambhir and Banganga rivers." },
+  "Varanasi": { top: "Banarasi Silk Brocade (GI), Handloom", history: "Kashi — one of the world's oldest living cities; Sarnath (Ashoka Pillar).", geo: "Crescent bend of the Ganga River.", note: "Sarnath is where Buddha gave his first sermon (Dhammacakkappavattana)." },
+  "Prayagraj": { top: "Guava (Allahabadi Surkha GI), Education & Judiciary", history: "Prayaga; Ashoka Pillar (Samudragupta's Prayag Prashasti); 1858 Queen's Proclamation.", geo: "Triveni Sangam (confluence of Ganga, Yamuna & mythical Saraswati).", note: "Seat of Allahabad High Court & Kumbh Mela." },
+  "Agra": { top: "Leather, Footwear, Petha, Marble inlay (Pietra dura)", history: "Mughal capitals — Agra Fort, Taj Mahal & Fatehpur Sikri (all 3 UNESCO).", geo: "Yamuna River; Sur Sarovar (Keetham) Ramsar site.", note: "Only district in India with three UNESCO World Heritage Sites." },
+  "Mirzapur": { top: "Carpets (GI), Brassware, Sandstone", history: "Vindhyachal Shakti Peeth & ancient Vindhyan rock art.", geo: "82.5°E Indian Standard Time (IST) Meridian passes here.", note: "Reference point for Indian Standard Time (GMT +5:30)." },
+  "Nalanda": { top: "Rice, Vegetables, Heritage Tourism", history: "Nalanda Mahavihara (UNESCO) — founded by Kumaragupta I (5th CE); Rajgir.", geo: "South Bihar alluvial plain; Rajgir hills.", note: "First capital of Magadha (Rajagriha) & premier ancient university." },
+  "Gaya": { top: "Sesame (Tilkut), Stone craft", history: "Bodh Gaya (Mahabodhi Temple UNESCO) — Buddha's enlightenment.", geo: "Phalgu (Niranjana) River; Barabar Caves (Mauryan).", note: "Barabar Caves are India's oldest surviving rock-cut caves." },
+  "Darjeeling": { top: "Darjeeling Tea (India's 1st GI Tag, 2004), Cinchona", history: "Darjeeling Himalayan Railway (UNESCO Mountain Railway).", geo: "Teesta & Rangeet rivers; Singalila NP (Red Panda).", note: "First product in India to receive a Geographical Indication (GI) tag." },
+  "South 24 Parganas": { top: "Paddy, Fisheries, Sundarbans Honey", history: "Sagar Island (Gangasagar) & colonial river trade.", geo: "Sundarbans Delta (UNESCO & Ramsar) — largest mangrove forest.", note: "Home to the Royal Bengal Tiger & halophytic Sundari trees." },
+  "Golaghat": { top: "Tea, Refinery (Numaligarh), Rice", history: "Ahom-era heritage & Kaziranga conservation (1905).", geo: "Brahmaputra River; Kaziranga National Park (UNESCO).", note: "Hosts two-thirds of the world's Great One-Horned Rhinoceroses." },
+  "Majuli": { top: "Organic Rice, Mask-making, Pottery", history: "Seat of Neo-Vaishnavite Satras founded by Srimanta Sankardev.", geo: "World's largest inhabited river island in the Brahmaputra.", note: "India's first island district (formed in 2016)." },
+  "East Khasi Hills": { top: "Lakadong/Meghalaya Spices, Broomstick, Eco-tourism", history: "Shillong — 'Scotland of the East'; Khasi matrilineal heritage.", geo: "Mawsynram & Cherrapunji (Sohra) — wettest places on Earth.", note: "Living Root Bridges (Jingkieng Jri) & Mawphlang sacred grove." },
+  "Bishnupur": { top: "Fisheries, Handloom, Kouna reed craft", history: "Moirang — INA hoisted the Indian Tricolour on 14 April 1944.", geo: "Loktak Lake (Ramsar & Montreux) & Keibul Lamjao NP.", note: "World's only floating National Park (home to Sangai deer)." },
+  "Kodagu": { top: "Coffee (~33% of India's total, #1 district), Pepper, Cardamom", history: "Haleri Dynasty; Field Marshal K.M. Cariappa's birthplace.", geo: "Talakaveri (origin of Kaveri River) in Western Ghats.", note: "Coorg Arabica Coffee & Coorg Orange hold GI tags." },
+  "Ballari": { top: "Iron Ore, Steel (Jindal Vijayanagar), Cotton", history: "Hampi / Vijayanagara (UNESCO) — Krishnadevaraya's imperial capital.", geo: "Tungabhadra River; Daroji Sloth Bear Sanctuary.", note: "Hampi's Virupaksha & Vittala (stone chariot) temples." },
+  "Palakkad": { top: "Rice ('Rice Bowl of Kerala'), Palakkad Gap trade", history: "Tipu Sultan's Palakkad Fort; Silent Valley Save Movement.", geo: "Palakkad Gap (Pal Ghat) & Silent Valley NP (Lion-tailed Macaque).", note: "Major break in Western Ghats allowing SW monsoon winds into TN." },
+  "Idukki": { top: "Cardamom, Black Pepper, Tea, Hydropower", history: "Munnar plantation history; Periyar conservation.", geo: "Anamudi Peak (2,695 m, highest in Peninsular India) & Idukki Arch Dam.", note: "Periyar Tiger Reserve & Eravikulam NP (Nilgiri Tahr)." },
+  "Thanjavur": { top: "Rice ('Granary of South India'), Tanjore Paintings (GI)", history: "Imperial Chola capital; Brihadisvara Temple (UNESCO, Rajaraja I).", geo: "Kaveri Delta (Kallanai / Grand Anicut — world's oldest active dam).", note: "Heartland of Carnatic music and Chola bronze sculpture." },
+  "The Nilgiris": { top: "Nilgiri Tea, Eucalyptus Oil, Floriculture", history: "Ooty (Udhagamandalam); Nilgiri Mountain Railway (UNESCO).", geo: "Meeting point of Western & Eastern Ghats; Doddabetta Peak (2,637 m).", note: "Part of India's first Biosphere Reserve (Nilgiri BR, 1986)." },
+  "Bastar": { top: "Iron Ore, Forest Produce, Bell Metal (Dhokra GI)", history: "Kakatiya Dynasty; Bastar Dussehra heritage.", geo: "Indravati River, Chitrakote Falls ('Niagara of India') & Kanger Valley NP.", note: "Rich tribal heritage and 5th Schedule area." },
+  "Korba": { top: "Coal (#1 belt), Aluminium (BALCO), Thermal Power", history: "Industrial energy hub of Central India.", geo: "Hasdeo River & Hasdeo Bango Dam.", note: "Known as the Power Capital of Chhattisgarh." },
+  "Puri": { top: "Tourism, Pattachitra (GI), Coir", history: "Jagannath Puri (Char Dham); Konark Sun Temple (UNESCO, 13th CE).", geo: "Chilika Lake (Asia's largest brackish lagoon, Ramsar) & Bay of Bengal.", note: "Konark is known as the 'Black Pagoda'." },
+  "Dhanbad": { top: "Coal ('Coal Capital of India'), Jharia Coalfield", history: "IIT (ISM) Dhanbad (est. 1926).", geo: "Damodar River & Maithon Dam nearby.", note: "Jharia holds India's largest reserves of prime coking coal." },
+  "Purbi Singhbhum": { top: "Steel (Tata Steel Jamshedpur), Copper, Uranium (Jaduguda)", history: "Jamshedpur — India's first planned industrial city (1907).", geo: "Subarnarekha River & Dalma Wildlife Sanctuary.", note: "Singhbhum Shear Zone is India's richest mineral belt." },
+  "Hyderabad": { top: "IT (HITEC City), Pharmaceuticals ('Bulk Drug Capital'), Pearls", history: "Qutb Shahi (Golconda Fort, Charminar) & Asaf Jahi Nizams.", geo: "Musi River (tributary of Krishna); Hussain Sagar.", note: "Joint-heritage hub; houses National Geophysical Research Institute." },
+  "Warangal": { top: "Cotton, Chilli, Granite, IT", history: "Kakatiya Dynasty (Warangal Fort, Thousand Pillar Temple, Ramappa UNESCO).", geo: "Godavari-Krishna divide; Pakhal Lake.", note: "Ramappa Temple (2021) is Telangana's UNESCO World Heritage Site." }
+};
+
+// Themed Quiz Bank (36 Questions across 6 Exam Themes)
+const QUIZ_THEMES = [
+  { id: "all", label: "All Topics (Mixed PYQ)" },
+  { id: "geography", label: "Geography, Rivers & Passes" },
+  { id: "ecology", label: "Ecology, Parks & Ramsar" },
+  { id: "polity", label: "Polity, Schedules & HCs" },
+  { id: "economy", label: "Economy, Crops & Minerals" },
+  { id: "history", label: "History, Art & Culture" },
+  { id: "world", label: "Borders & World Chokepoints" }
+];
+
+const QUIZ_QUESTIONS = [
+  // GEOGRAPHY
+  { theme: "geography", type: "map", q: "Click the ONLY Indian state where both the Tropic of Cancer (23.5°N) and IST Meridian (82.5°E) intersect.", answer: "Chhattisgarh", exp: "Both 23.5°N and 82.5°E cross in Koriya/Surajpur district of Chhattisgarh." },
+  { theme: "geography", type: "map", q: "Click the state through which the Sutlej River enters India via Shipki La pass.", answer: "Himachal Pradesh", exp: "The Sutlej originates near Lake Rakshastal in Tibet and enters Himachal Pradesh through Shipki La." },
+  { theme: "geography", type: "mcq", q: "Which river does NOT flow through a rift valley?", options: ["Narmada", "Tapi", "Damodar", "Kaveri"], correct: 3, exp: "Narmada, Tapi, and Damodar flow through rift valleys; Kaveri flows across the Mysore and Tamil Nadu plateau." },
+  { theme: "geography", type: "mcq", q: "Arrange these Himalayan Mountain Ranges from NORTH to SOUTH (UPSC PYQ):", options: ["Karakoram → Ladakh → Zanskar → Pir Panjal", "Ladakh → Karakoram → Pir Panjal → Zanskar", "Zanskar → Ladakh → Karakoram → Pir Panjal", "Pir Panjal → Zanskar → Ladakh → Karakoram"], correct: 0, exp: "From North to South: Karakoram → Ladakh → Zanskar → Pir Panjal → Shiwalik." },
+  { theme: "geography", type: "mcq", q: "Which river crosses the Tropic of Cancer TWICE in India?", options: ["Narmada", "Mahi", "Chambal", "Sabarmati"], correct: 1, exp: "The Mahi River rises in MP, flows north into Rajasthan, and turns south into Gujarat, crossing 23.5°N twice." },
+  { theme: "geography", type: "mcq", q: "Which pass connects Srinagar with Kargil and Leh on NH-1?", options: ["Banihal Pass", "Zoji La", "Rohtang Pass", "Nathu La"], correct: 1, exp: "Zoji La (3,528 m) in Ladakh connects Kashmir Valley (Srinagar) to Dras, Kargil, and Leh." },
+
+  // ECOLOGY
+  { theme: "ecology", type: "map", q: "Click the state that houses Keibul Lamjao, the world's only floating National Park.", answer: "Manipur", exp: "Keibul Lamjao National Park floats on Loktak Lake (Montreux Record) in Manipur." },
+  { theme: "ecology", type: "map", q: "Click the state that leads India with the highest number of Ramsar Wetlands (20 sites).", answer: "Tamil Nadu", exp: "Tamil Nadu leads India with 20 Ramsar sites and receives bulk rainfall from the NE Monsoon." },
+  { theme: "ecology", type: "mcq", q: "Arrange these National Parks strictly from WEST to EAST (UPSC PYQ):", options: ["Gir → Ranthambore → Sundarbans → Kaziranga", "Ranthambore → Gir → Kaziranga → Sundarbans", "Gir → Sundarbans → Ranthambore → Kaziranga", "Kaziranga → Sundarbans → Ranthambore → Gir"], correct: 0, exp: "Gir (70.5°E, Gujarat) → Ranthambore (76.5°E, Rajasthan) → Sundarbans (88.5°E, WB) → Kaziranga (93.1°E, Assam)." },
+  { theme: "ecology", type: "mcq", q: "Which two Indian wetlands are currently listed on the Montreux Record?", options: ["Chilika Lake & Wular Lake", "Keoladeo NP & Loktak Lake", "Sundarbans & Kolleru Lake", "Vembanad & Harike"], correct: 1, exp: "Keoladeo National Park (Rajasthan) and Loktak Lake (Manipur) are on the Montreux Record; Chilika was removed in 2002." },
+  { theme: "ecology", type: "mcq", q: "India's smallest Ramsar Wetland (Renuka Wetland, 20 ha) is located in:", options: ["Sikkim", "Himachal Pradesh", "Uttarakhand", "Goa"], correct: 1, exp: "Renuka Wetland in Sirmaur district, Himachal Pradesh is India's smallest Ramsar site." },
+  { theme: "ecology", type: "mcq", q: "Gahirmatha Marine Wildlife Sanctuary (famous for Olive Ridley turtles) is adjacent to:", options: ["Chilika Lake", "Bhitarkanika National Park", "Pulicat Lake", "Point Calimere"], correct: 1, exp: "Gahirmatha lies along the Odisha coast adjacent to Bhitarkanika Mangroves (Brahmani–Baitarani delta)." },
+
+  // POLITY
+  { theme: "polity", type: "map", q: "Click the state that has the maximum Lok Sabha (80) and Rajya Sabha (31) seats in India.", answer: "Uttar Pradesh", exp: "Uttar Pradesh sends 80 MPs to the Lok Sabha and 31 MPs to the Rajya Sabha." },
+  { theme: "polity", type: "map", q: "Click the state that has the 25th and youngest High Court in India (established in 2019 at Amaravati).", answer: "Andhra Pradesh", exp: "The Andhra Pradesh High Court at Amaravati (2019) and Telangana HC are the newest among India's 25 High Courts." },
+  { theme: "polity", type: "mcq", q: "Which High Court has territorial jurisdiction over Lakshadweep?", options: ["Bombay High Court", "Madras High Court", "Kerala High Court", "Karnataka High Court"], correct: 2, exp: "Under Article 231, the Kerala High Court (Ernakulam) serves both Kerala and Lakshadweep." },
+  { theme: "polity", type: "mcq", q: "Which four states are covered under the Sixth Schedule of the Indian Constitution?", options: ["Assam, Manipur, Nagaland, Tripura", "Assam, Meghalaya, Tripura, Mizoram", "Arunachal, Assam, Meghalaya, Mizoram", "Sikkim, Assam, Tripura, Manipur"], correct: 1, exp: "Remember AMTM: Assam, Meghalaya, Tripura, and Mizoram have Autonomous District Councils under the 6th Schedule." },
+  { theme: "polity", type: "mcq", q: "Which Union Territory is the ONLY UT with its own dedicated High Court?", options: ["Chandigarh", "Puducherry", "Delhi", "Ladakh"], correct: 2, exp: "Delhi has its own High Court (1966); J&K and Ladakh share a common High Court." },
+  { theme: "polity", type: "mcq", q: "Article 371J provides special provisions for the Kalyana-Karnataka region of which state?", options: ["Andhra Pradesh", "Karnataka", "Maharashtra", "Telangana"], correct: 1, exp: "Inserted by the 98th Constitutional Amendment (2012), Article 371J covers Kalyana-Karnataka." },
+
+  // ECONOMY
+  { theme: "economy", type: "map", q: "Click the state that leads India in Coffee (~70%) and Raw Silk production.", answer: "Karnataka", exp: "Karnataka produces ~70% of India's coffee (Kodagu district leads) and is #1 in raw silk." },
+  { theme: "economy", type: "map", q: "Click the state that is #1 in Jute & Mesta (~79.9% of India's output) and home to India's first GI tag (Darjeeling Tea).", answer: "West Bengal", exp: "West Bengal produces nearly 80% of India's jute and received India's first GI tag for Darjeeling Tea in 2004." },
+  { theme: "economy", type: "mcq", q: "Which is the oldest commercial Nuclear Power Station in India (started 1969)?", options: ["Rawatbhata (Rajasthan)", "Tarapur (Maharashtra)", "Kalpakkam (Tamil Nadu)", "Narora (Uttar Pradesh)"], correct: 1, exp: "Tarapur Atomic Power Station (TAPS) in Maharashtra began commercial operation in October 1969." },
+  { theme: "economy", type: "mcq", q: "As per 2024–25 production estimates, which state ranks #1 in BOTH Rice and Wheat production?", options: ["Punjab", "West Bengal", "Uttar Pradesh", "Madhya Pradesh"], correct: 2, exp: "Uttar Pradesh leads in total foodgrains, rice (20.76 mt), wheat (35.65 mt), and sugarcane (220.80 mt)." },
+  { theme: "economy", type: "mcq", q: "Jaduguda (India's first uranium mine) is located in which mineral belt?", options: ["Bailadila Belt", "Singhbhum Thrust Belt", "Khetri Belt", "Neyveli Basin"], correct: 1, exp: "Jaduguda is in Purbi Singhbhum district, Jharkhand, within the Singhbhum Shear Zone." },
+  { theme: "economy", type: "mcq", q: "Which is India's only major riverine sea port?", options: ["Visakhapatnam Port", "Kandla Port", "Kolkata / Haldia Port", "Mormugao Port"], correct: 2, exp: "Syama Prasad Mookerjee Port (Kolkata–Haldia) is India's only major riverine port, located on the Hooghly River." },
+
+  // HISTORY
+  { theme: "history", type: "map", q: "Click the state where Rakhigarhi (the largest Indus Valley Civilization site in India) is located.", answer: "Haryana", exp: "Rakhigarhi is located in Hisar district of Haryana along the ancient Ghaggar-Hakra plain." },
+  { theme: "history", type: "map", q: "Click the state where the UNESCO Harappan site of Dholavira and the tidal dockyard of Lothal are located.", answer: "Gujarat", exp: "Dholavira (Kachchh) and Lothal (Ahmedabad district) are premier Indus Valley sites in Gujarat." },
+  { theme: "history", type: "mcq", q: "Which UNESCO site in Karnataka served as the capital of the Vijayanagara Empire on the Tungabhadra River?", options: ["Badami", "Pattadakal", "Hampi", "Belur"], correct: 2, exp: "Hampi (Vijayanagara) flourished along the Tungabhadra River, reaching its zenith under Krishnadevaraya." },
+  { theme: "history", type: "mcq", q: "The Barabar Caves (India's oldest surviving rock-cut caves) were patronized by which dynasty?", options: ["Gupta", "Maurya", "Satavahana", "Chola"], correct: 1, exp: "Ashoka and his grandson Dasharatha dedicated the Barabar Caves (Bihar) to the Ajivika sect." },
+  { theme: "history", type: "mcq", q: "At which site in Odisha is Ashoka's Kalinga Rock Edict located?", options: ["Konark", "Dhauli", "Udayagiri", "Ratnagiri"], correct: 1, exp: "Dhauli hills near Bhubaneswar mark the Kalinga War (261 BCE) and carry Ashoka's Major Rock Edicts." },
+  { theme: "history", type: "mcq", q: "Where did the 1857 Revolt begin on 10 May 1857?", options: ["Jhansi", "Barrackpore", "Meerut", "Kanpur"], correct: 2, exp: "Sepoys in Meerut (UP) rose in rebellion on 10 May 1857 and marched to Delhi." },
+
+  // WORLD & BORDERS
+  { theme: "world", type: "mcq", q: "With which country does India share its LONGEST international land border (4,096.7 km)?", options: ["China", "Pakistan", "Bangladesh", "Nepal"], correct: 2, exp: "Bangladesh shares 4,096.7 km across West Bengal, Assam, Meghalaya, Tripura, and Mizoram." },
+  { theme: "world", type: "mcq", q: "Which three Indian states each touch THREE neighbouring countries?", options: ["UP, Bihar, Assam", "West Bengal, Sikkim, Arunachal Pradesh", "Ladakh, Uttarakhand, Sikkim", "Assam, Mizoram, Tripura"], correct: 1, exp: "West Bengal (BD, NP, BT), Sikkim (CN, NP, BT), and Arunachal Pradesh (BT, CN, MM) each border three countries." },
+  { theme: "world", type: "mcq", q: "Which maritime chokepoint connects the Persian Gulf to the Gulf of Oman?", options: ["Bab-el-Mandeb", "Strait of Malacca", "Strait of Hormuz", "Strait of Gibraltar"], correct: 2, exp: "The Strait of Hormuz between Iran and Oman carries ~20.9 mb/d of oil and ~20% of global LNG." },
+  { theme: "world", type: "mcq", q: "Which channel separates Minicoy Island (Lakshadweep, India) from the Maldives?", options: ["Ten Degree Channel", "Nine Degree Channel", "Eight Degree Channel", "Duncan Passage"], correct: 2, exp: "The 8° Channel separates Minicoy from the Maldives; the 9° Channel separates Minicoy from main Lakshadweep; 10° separates Andaman from Nicobar." },
+  { theme: "world", type: "mcq", q: "Bab-el-Mandeb ('Gate of Tears') connects which two water bodies?", options: ["Black Sea & Aegean Sea", "Red Sea & Gulf of Aden", "Andaman Sea & South China Sea", "Atlantic Ocean & Mediterranean Sea"], correct: 1, exp: "Bab-el-Mandeb lies between Yemen and Djibouti/Eritrea, linking the Red Sea to the Gulf of Aden." },
+  { theme: "world", type: "mcq", q: "Which country is NOT a member of QUAD?", options: ["India", "Japan", "Australia", "South Korea"], correct: 3, exp: "The Quadrilateral Security Dialogue (QUAD) comprises India, the United States, Japan, and Australia." }
+];
+
+// Rivers (Himalayan & Peninsular)
+const RIVERS_DATA = [
+  { id: "indus", name: "Indus River System", group: "Himalayan", origin: "Bokhar Chu Glacier (Tibet)", mouth: "Arabian Sea", note: "Tributaries: Jhelum, Chenab, Ravi, Beas, Sutlej (Panjnad). Indus Waters Treaty (1960).", coords: [[79.2, 31.2], [77.5, 34.1], [75.8, 34.8], [73.2, 34.2], [71.5, 32.0], [69.0, 27.5], [67.5, 24.0]] },
+  { id: "ganga", name: "Ganga River System", group: "Himalayan", origin: "Gangotri Glacier (Devprayag)", mouth: "Bay of Bengal", note: "Longest river in India (2,525 km). Major tributaries: Yamuna, Ghaghara, Gandak, Kosi, Son.", coords: [[78.9, 30.9], [78.1, 29.9], [80.3, 26.5], [81.8, 25.4], [83.0, 25.3], [85.1, 25.6], [87.8, 24.8], [88.4, 22.6], [89.5, 21.8]] },
+  { id: "yamuna", name: "Yamuna River", group: "Himalayan", origin: "Yamunotri Glacier", mouth: "Ganga at Prayagraj", note: "Longest tributary of Ganga. Right-bank tributaries: Chambal, Sind, Betwa, Ken.", coords: [[78.4, 31.0], [77.2, 28.6], [78.0, 27.2], [80.3, 25.9], [81.8, 25.4]] },
+  { id: "brahmaputra", name: "Brahmaputra (Tsangpo)", group: "Himalayan", origin: "Chemayungdung Glacier (Tibet)", mouth: "Bay of Bengal", note: "Enters Arunachal as Siang/Dihang; forms Majuli island in Assam; known as Jamuna in Bangladesh.", coords: [[82.5, 30.2], [89.0, 29.3], [95.0, 29.5], [95.3, 28.1], [94.2, 26.8], [91.7, 26.2], [89.8, 25.5], [89.7, 23.8]] },
+  { id: "narmada", name: "Narmada River", group: "Peninsular (West)", origin: "Amarkantak Plateau (MP)", mouth: "Gulf of Khambhat (Estuary)", note: "Largest west-flowing peninsular river; flows in a rift valley between Vindhya & Satpura ranges.", coords: [[81.7, 22.7], [79.9, 23.1], [77.7, 22.7], [75.8, 22.1], [73.0, 21.7]] },
+  { id: "tapi", name: "Tapi (Tapti) River", group: "Peninsular (West)", origin: "Multai (Betul, MP)", mouth: "Gulf of Khambhat (Estuary)", note: "Flows parallel to Narmada south of Satpura range; passes through Surat.", coords: [[78.2, 21.8], [76.2, 21.1], [74.2, 21.3], [72.6, 21.1]] },
+  { id: "mahanadi", name: "Mahanadi River", group: "Peninsular (East)", origin: "Sihawa (Chhattisgarh)", mouth: "Bay of Bengal (Paradip)", note: "Hirakud Dam (world's longest earthen dam) is built across Mahanadi in Odisha.", coords: [[81.9, 20.3], [82.6, 21.4], [83.9, 21.5], [85.8, 20.5], [86.7, 20.3]] },
+  { id: "godavari", name: "Godavari (Dakshin Ganga)", group: "Peninsular (East)", origin: "Trimbakeshwar (Nashik)", mouth: "Bay of Bengal", note: "Largest peninsular river (1,465 km). Tributaries: Pranhita, Indravati, Manjira, Sabari.", coords: [[73.5, 19.9], [76.8, 19.1], [79.5, 18.8], [81.0, 17.7], [81.8, 17.0], [82.3, 16.7]] },
+  { id: "krishna", name: "Krishna River", group: "Peninsular (East)", origin: "Mahabaleshwar (MH)", mouth: "Bay of Bengal", note: "Second largest east-flowing peninsular river. Tributaries: Bhima, Tungabhadra, Musi.", coords: [[73.6, 17.9], [76.0, 16.3], [78.9, 16.1], [80.6, 16.5], [81.0, 15.8]] },
+  { id: "kaveri", name: "Kaveri (Cauvery) River", group: "Peninsular (East)", origin: "Talakaveri (Kodagu, KA)", mouth: "Bay of Bengal (Poompuhar)", note: "Receives rainfall from both SW and NE monsoons; forms Shivanasamudra Falls & Srirangam island.", coords: [[75.5, 12.4], [76.7, 12.4], [77.8, 11.8], [78.7, 10.8], [79.8, 11.1]] }
+];
+
+// Point Overlays: Passes, Parks, Ramsar, UNESCO, Ports
+const INDIA_POINTS = [
+  // UNESCO World Heritage Sites (45 Total: 37 Cultural, 7 Natural, 1 Mixed)
+  { id: "un-sarnath", cat: "unesco", name: "Sarnath Buddhist Site (2026)", lat: 25.38, lng: 83.02, state: "Uttar Pradesh", info: "India's 45th UNESCO World Heritage Site (2026); Dhamekh Stupa & Ashokan Pillar where Buddha gave his first sermon." },
+  { id: "un-moidams", cat: "unesco", name: "Charaideo Moidams (2024)", lat: 26.94, lng: 94.88, state: "Assam", info: "India's 43rd UNESCO site (2024); mound-burial system of the Tai-Ahom dynasty." },
+  { id: "un-taj", cat: "unesco", name: "Taj Mahal & Agra Fort (1983)", lat: 27.17, lng: 78.04, state: "Uttar Pradesh", info: "Among India's first UNESCO sites inscribed in 1983 (with Ajanta & Ellora)." },
+  { id: "un-ajanta", cat: "unesco", name: "Ajanta & Ellora Caves (1983)", lat: 20.55, lng: 75.70, state: "Maharashtra", info: "Buddhist, Hindu & Jain rock-cut monuments; Kailasanatha monolith at Ellora." },
+  { id: "un-hampi", cat: "unesco", name: "Hampi Monuments (1986)", lat: 15.34, lng: 76.46, state: "Karnataka", info: "Vijayanagara Empire capital on Tungabhadra River." },
+  { id: "un-khajuraho", cat: "unesco", name: "Khajuraho Temples (1986)", lat: 24.85, lng: 79.92, state: "Madhya Pradesh", info: "Chandela dynasty Nagara-style temples (Kandariya Mahadeva)." },
+  { id: "un-konark", cat: "unesco", name: "Konark Sun Temple (1984)", lat: 19.89, lng: 86.09, state: "Odisha", info: "13th-century Kalinga chariot temple built by Narasimhadeva I." },
+  { id: "un-ranikivav", cat: "unesco", name: "Rani ki Vav, Patan (2014)", lat: 23.86, lng: 72.10, state: "Gujarat", info: "11th-century Solanki subterranean stepwell on Saraswati river bank." },
+  { id: "un-ramappa", cat: "unesco", name: "Ramappa Temple (2021)", lat: 18.26, lng: 79.94, state: "Telangana", info: "Kakatiya Rudreshwara temple known for floating bricks & sandbox foundation." },
+  { id: "un-khang", cat: "unesco", name: "Khangchendzonga NP (Mixed, 2016)", lat: 27.67, lng: 88.33, state: "Sikkim", info: "India's ONLY UNESCO Mixed World Heritage Site (Natural + Cultural)." },
+
+  // Biosphere Reserves (18 Total, 12 in UNESCO MAB)
+  { id: "br-nilgiri", cat: "biosphere", name: "Nilgiri Biosphere (1986)", lat: 11.50, lng: 76.50, state: "TN / KL / KA", info: "India's 1st Biosphere Reserve (1986); Lion-tailed Macaque & Nilgiri Tahr." },
+  { id: "br-nandadevi", cat: "biosphere", name: "Nanda Devi Biosphere", lat: 30.40, lng: 79.80, state: "Uttarakhand", info: "UNESCO MAB & Natural World Heritage; Snow Leopard & Valley of Flowers." },
+  { id: "br-nokrek", cat: "biosphere", name: "Nokrek Biosphere", lat: 25.47, lng: 90.33, state: "Meghalaya", info: "Garo Hills; Red Panda & Hoolock Gibbon; citrus gene sanctuary." },
+  { id: "br-mannar", cat: "biosphere", name: "Gulf of Mannar Biosphere", lat: 9.12, lng: 79.10, state: "Tamil Nadu", info: "India's first Marine Biosphere Reserve; Dugong (Sea Cow) habitat." },
+  { id: "br-simlipal", cat: "biosphere", name: "Simlipal Biosphere", lat: 21.85, lng: 86.35, state: "Odisha", info: "Melanistic tigers, Sal forests, Barehipani & Joranda waterfalls." },
+  { id: "br-pachmarhi", cat: "biosphere", name: "Pachmarhi Biosphere", lat: 22.47, lng: 78.43, state: "Madhya Pradesh", info: "Satpura Range; Indian Giant Squirrel & Flying Squirrel." },
+  { id: "br-seshachalam", cat: "biosphere", name: "Seshachalam Hills BR", lat: 13.73, lng: 79.35, state: "Andhra Pradesh", info: "Eastern Ghats; endemic Red Sanders (Pterocarpus santalinus) & Slender Loris." },
+  { id: "br-greatnicobar", cat: "biosphere", name: "Great Nicobar Biosphere", lat: 7.00, lng: 93.80, state: "A&N Islands", info: "Southernmost BR; Shompen & Nicobarese tribes, Leatherback sea turtles." },
+
+  // Major Dams
+  { id: "dm-tehri", cat: "dam", name: "Tehri Dam (Highest in India)", lat: 30.38, lng: 78.48, state: "Uttarakhand", info: "260.5 m · Highest dam in India; on Bhagirathi River (rock & earth-fill)." },
+  { id: "dm-bhakra", cat: "dam", name: "Bhakra Nangal Dam", lat: 31.41, lng: 76.43, state: "Himachal Pradesh", info: "Sutlej River · Gobind Sagar reservoir; concrete gravity dam." },
+  { id: "dm-hirakud", cat: "dam", name: "Hirakud Dam (Longest)", lat: 21.57, lng: 83.87, state: "Odisha", info: "Mahanadi River · World's longest major earthen dam (~25.8 km with dykes)." },
+  { id: "dm-nagarjuna", cat: "dam", name: "Nagarjuna Sagar Dam", lat: 16.57, lng: 79.31, state: "Telangana / AP", info: "Krishna River · Largest masonry dam in India." },
+  { id: "dm-sardar", cat: "dam", name: "Sardar Sarovar Dam", lat: 21.83, lng: 73.75, state: "Gujarat", info: "Narmada River · Gravity dam near Kevadia (Statue of Unity)." },
+  { id: "dm-idukki", cat: "dam", name: "Idukki Arch Dam", lat: 9.84, lng: 76.98, state: "Kerala", info: "Periyar River · Asia's first double-curvature arch dam." },
+
+  // Nuclear Power Plants & ISRO Space Centres
+  { id: "nu-tarapur", cat: "nuclear", name: "Tarapur Atomic Power (TAPS)", lat: 19.83, lng: 72.66, state: "Maharashtra", info: "India's oldest nuclear power plant (1969); 1,400 MWe (BWR + PHWR)." },
+  { id: "nu-raps", cat: "nuclear", name: "Rawatbhata (RAPS)", lat: 24.87, lng: 75.61, state: "Rajasthan", info: "Chambal River (Rana Pratap Sagar); 1,780 MWe PHWR." },
+  { id: "nu-maps", cat: "nuclear", name: "Kalpakkam (MAPS & PFBR)", lat: 12.56, lng: 80.17, state: "Tamil Nadu", info: "Home to Madras APS and India's 500 MWe Prototype Fast Breeder Reactor (Stage 2)." },
+  { id: "nu-kudankulam", cat: "nuclear", name: "Kudankulam NPP", lat: 8.17, lng: 77.71, state: "Tamil Nadu", info: "Largest nuclear power plant in India (2,000 MWe VVER-1000, Russian collaboration)." },
+  { id: "nu-narora", cat: "nuclear", name: "Narora (NAPS)", lat: 28.16, lng: 78.41, state: "Uttar Pradesh", info: "Ganga River bank; 440 MWe PHWR." },
+  { id: "nu-kakrapar", cat: "nuclear", name: "Kakrapar (KAPS)", lat: 21.24, lng: 73.35, state: "Gujarat", info: "Tapi River (Ukai); 1,840 MWe including indigenous 700 MWe PHWRs." },
+  { id: "nu-kaiga", cat: "nuclear", name: "Kaiga NPP", lat: 14.86, lng: 74.44, state: "Karnataka", info: "Kali River; 880 MWe PHWR." },
+  { id: "nu-sdsc", cat: "nuclear", name: "ISRO Sriharikota (SDSC)", lat: 13.72, lng: 80.23, state: "Andhra Pradesh", info: "Satish Dhawan Space Centre · India's primary orbital launchport (PSLV/LVM3)." },
+
+  // Major Mineral Belts
+  { id: "mn-jharia", cat: "mineral", name: "Jharia Coalfield", lat: 23.75, lng: 86.42, state: "Jharkhand", info: "Damodar Valley · India's premier coking coal reserve." },
+  { id: "mn-jaduguda", cat: "mineral", name: "Jaduguda Uranium Mine", lat: 22.65, lng: 86.35, state: "Jharkhand", info: "Singhbhum Thrust Belt · India's first & key uranium mine (UCIL)." },
+  { id: "mn-bailadila", cat: "mineral", name: "Bailadila Iron Ore", lat: 18.70, lng: 81.23, state: "Chhattisgarh", info: "High-grade Hematite iron ore exported via Visakhapatnam Port." },
+  { id: "mn-khetri", cat: "mineral", name: "Khetri Copper Belt", lat: 28.00, lng: 75.79, state: "Rajasthan", info: "Aravalli belt · Historic copper mining complex (HCL)." },
+  { id: "mn-panna", cat: "mineral", name: "Panna Diamond Belt", lat: 24.72, lng: 80.18, state: "Madhya Pradesh", info: "Only active diamond-producing belt in India (Majhgawan)." },
+  { id: "mn-neyveli", cat: "mineral", name: "Neyveli Lignite", lat: 11.61, lng: 79.48, state: "Tamil Nadu", info: "Largest lignite (brown coal) deposit in India." },
+  { id: "mn-digboi", cat: "mineral", name: "Digboi Oilfield", lat: 27.39, lng: 95.62, state: "Assam", info: "Asia's oldest continuously operating oil refinery (1901)." },
+
+  // Mountain Passes
+  { id: "p-zojila", cat: "pass", name: "Zoji La", lat: 34.28, lng: 75.47, state: "Ladakh", info: "3,528 m · Connects Srinagar with Kargil & Leh (NH-1)." },
+  { id: "p-banihal", cat: "pass", name: "Banihal Pass", lat: 33.50, lng: 75.20, state: "Jammu and Kashmir", info: "2,832 m · Across Pir Panjal Range; Jawahar Tunnel." },
+  { id: "p-khardung", cat: "pass", name: "Khardung La", lat: 34.28, lng: 77.60, state: "Ladakh", info: "5,359 m · Ladakh Range, gateway to Nubra & Shyok valleys." },
+  { id: "p-baralacha", cat: "pass", name: "Bara Lacha La", lat: 32.76, lng: 77.42, state: "Himachal Pradesh", info: "4,890 m · Leh-Manali Highway; Chenab rises nearby." },
+  { id: "p-rohtang", cat: "pass", name: "Rohtang Pass", lat: 32.37, lng: 77.25, state: "Himachal Pradesh", info: "3,978 m · Connects Kullu with Lahaul & Spiti; Atal Tunnel (9.02 km)." },
+  { id: "p-shipkila", cat: "pass", name: "Shipki La", lat: 31.82, lng: 78.73, state: "Himachal Pradesh", info: "Sutlej River enters India from Tibet through this pass." },
+  { id: "p-lipulekh", cat: "pass", name: "Lipulekh Pass", lat: 30.23, lng: 81.02, state: "Uttarakhand", info: "5,334 m · Tri-junction of India, Nepal & Tibet (Kailash-Mansarovar route)." },
+  { id: "p-nathula", cat: "pass", name: "Nathu La", lat: 27.39, lng: 88.83, state: "Sikkim", info: "4,310 m · Historic Silk Route offshoot between Sikkim & Chumbi Valley." },
+  { id: "p-bomdila", cat: "pass", name: "Bomdi La", lat: 27.26, lng: 92.42, state: "Arunachal Pradesh", info: "Connects Arunachal Pradesh with Lhasa; near Sela Tunnel." },
+  { id: "p-diphu", cat: "pass", name: "Diphu Pass", lat: 28.15, lng: 97.33, state: "Arunachal Pradesh", info: "4,587 m · Strategic tri-junction of India, China & Myanmar." },
+  { id: "p-thalghat", cat: "pass", name: "Thal Ghat (Kasara)", lat: 19.65, lng: 73.47, state: "Maharashtra", info: "585 m · Western Ghats pass on Mumbai–Nashik corridor." },
+  { id: "p-palghat", cat: "pass", name: "Palakkad Gap (Pal Ghat)", lat: 10.78, lng: 76.78, state: "Kerala", info: "Major break in Western Ghats connecting Kerala (Kochi) & Tamil Nadu (Coimbatore)." },
+
+  // National Parks & Ecology
+  { id: "e-hemis", cat: "park", name: "Hemis National Park", lat: 33.95, lng: 77.45, state: "Ladakh", info: "Largest National Park in India; famous for Snow Leopards." },
+  { id: "e-corbett", cat: "park", name: "Jim Corbett NP", lat: 29.53, lng: 78.77, state: "Uttarakhand", info: "India's first National Park (1936, Hailey NP) & first Project Tiger site (1973)." },
+  { id: "e-gir", cat: "park", name: "Gir National Park", lat: 21.12, lng: 70.82, state: "Gujarat", info: "Only natural habitat of the Asiatic Lion (Panthera leo leo)." },
+  { id: "e-ranthambore", cat: "park", name: "Ranthambore NP", lat: 26.02, lng: 76.50, state: "Rajasthan", info: "Junction of Aravalli & Vindhya ranges; iconic Bengal Tiger reserve." },
+  { id: "e-kaziranga", cat: "park", name: "Kaziranga NP (UNESCO)", lat: 26.65, lng: 93.35, state: "Assam", info: "Hosts ~2/3 of world's Great One-Horned Rhinoceroses; UNESCO site." },
+  { id: "e-sundarbans", cat: "park", name: "Sundarbans NP (UNESCO)", lat: 21.95, lng: 88.85, state: "West Bengal", info: "World's largest mangrove forest & Royal Bengal Tiger habitat; Ramsar & UNESCO." },
+  { id: "e-silent", cat: "park", name: "Silent Valley NP", lat: 11.13, lng: 76.43, state: "Kerala", info: "Nilgiri Biosphere Reserve; Lion-tailed Macaque; untouched tropical evergreen forest." },
+  { id: "e-keibul", cat: "park", name: "Keibul Lamjao NP", lat: 24.48, lng: 93.81, state: "Manipur", info: "World's only floating National Park on Loktak Lake; home of Sangai (Brow-antlered deer)." },
+
+  // Ramsar Wetlands
+  { id: "r-wular", cat: "ramsar", name: "Wular Lake", lat: 34.36, lng: 74.56, state: "Jammu and Kashmir", info: "Largest freshwater lake in India (tectonic origin, fed by Jhelum)." },
+  { id: "r-keoladeo", cat: "ramsar", name: "Keoladeo NP (Ramsar)", lat: 27.16, lng: 77.52, state: "Rajasthan", info: "UNESCO & Montreux Record wetland; Siberian Crane wintering ground." },
+  { id: "r-chilika", cat: "ramsar", name: "Chilika Lake", lat: 19.72, lng: 85.32, state: "Odisha", info: "Asia's largest brackish water lagoon; India's first Ramsar site (1981); Irrawaddy dolphins." },
+  { id: "r-kolleru", cat: "ramsar", name: "Kolleru Lake", lat: 16.62, lng: 81.20, state: "Andhra Pradesh", info: "Natural freshwater lake situated between Godavari and Krishna deltas." },
+  { id: "r-loktak", cat: "ramsar", name: "Loktak Lake", lat: 24.55, lng: 93.81, state: "Manipur", info: "Largest freshwater lake in NE India; listed on Montreux Record." },
+  { id: "r-vembanad", cat: "ramsar", name: "Vembanad-Kol Wetland", lat: 9.63, lng: 76.42, state: "Kerala", info: "Longest lake in India; Nehru Trophy Boat Race (Punnamada)." },
+
+  // Major Sea Ports
+  { id: "pt-kandla", cat: "port", name: "Deendayal (Kandla) Port", lat: 23.00, lng: 70.22, state: "Gujarat", info: "Major tidal port on Gulf of Kutch; handles crude oil & fertilizers." },
+  { id: "pt-mumbai", cat: "port", name: "Mumbai & JNPT (Nhava Sheva)", lat: 18.95, lng: 72.95, state: "Maharashtra", info: "India's largest natural harbour (Mumbai) & busiest container port (JNPT)." },
+  { id: "pt-mormugao", cat: "port", name: "Mormugao Port", lat: 15.41, lng: 73.80, state: "Goa", info: "Natural harbour at Zuari estuary; major iron-ore export terminal." },
+  { id: "pt-kochi", cat: "port", name: "Kochi (Cochin) Port", lat: 9.96, lng: 76.26, state: "Kerala", info: "Natural harbour on Vembanad lagoon; International Container Transshipment Terminal." },
+  { id: "pt-tuticorin", cat: "port", name: "V.O. Chidambaranar (Tuticorin)", lat: 8.76, lng: 78.18, state: "Tamil Nadu", info: "Artificial deep-sea port on Gulf of Mannar; southern pearl city." },
+  { id: "pt-chennai", cat: "port", name: "Chennai & Kamarajar (Ennore)", lat: 13.08, lng: 80.29, state: "Tamil Nadu", info: "Second-largest container port (artificial); Ennore is India's first corporatized major port." },
+  { id: "pt-vizag", cat: "port", name: "Visakhapatnam Port", lat: 17.68, lng: 83.28, state: "Andhra Pradesh", info: "Deepest landlocked natural port in India, sheltered by Dolphin's Nose." },
+  { id: "pt-paradip", cat: "port", name: "Paradip Port", lat: 20.26, lng: 86.67, state: "Odisha", info: "Deep-water port at Mahanadi delta; iron ore & coal exports." },
+  { id: "pt-kolkata", cat: "port", name: "Syama Prasad Mookerjee (Kolkata/Haldia)", lat: 22.03, lng: 88.07, state: "West Bengal", info: "India's only major riverine port on Hooghly River." }
+];
+
+// Historical Eras & Sites
+const HISTORY_ERAS = [
+  {
+    id: "ivc",
+    label: "Indus Valley (3300–1300 BCE)",
+    short: "IVC / Harappan",
+    summary: "Bronze Age urban civilization known for grid planning, Great Bath, dockyard at Lothal, and water conservation at Dholavira.",
+    sites: [
+      { name: "Harappa", lat: 30.63, lng: 72.86, info: "Ravi River · Granaries, red sandstone torso, first excavated site (1921)." },
+      { name: "Mohenjo-daro", lat: 27.32, lng: 68.14, info: "Indus River · Great Bath, Bronze Dancing Girl, Pashupati Seal." },
+      { name: "Rakhigarhi", lat: 29.29, lng: 76.11, info: "Haryana · Largest Harappan site in India (Ghaggar-Hakra plain)." },
+      { name: "Dholavira (UNESCO)", lat: 23.89, lng: 70.21, info: "Kutch, Gujarat · Tropic of Cancer; 3-tier city & giant water reservoirs." },
+      { name: "Lothal", lat: 22.52, lng: 72.25, info: "Gujarat · World's earliest known tidal dockyard & bead-making factory." },
+      { name: "Kalibangan", lat: 29.47, lng: 74.13, info: "Rajasthan · Ploughed field evidence & fire altars." }
+    ]
+  },
+  {
+    id: "maurya",
+    label: "Mahajanapadas & Mauryan (600–185 BCE)",
+    short: "Mauryan Empire",
+    summary: "Rise of 16 Mahajanapadas, Magadha supremacy, Ashokan Dhamma & Rock/Pillar Edicts across the subcontinent.",
+    sites: [
+      { name: "Pataliputra (Capital)", lat: 25.61, lng: 85.14, info: "Bihar · Mauryan imperial capital at Ganga-Son confluence." },
+      { name: "Takshashila", lat: 33.75, lng: 72.83, info: "Ancient university & NW provincial capital." },
+      { name: "Sarnath (Pillar Edict)", lat: 25.38, lng: 83.02, info: "UP · Lion Capital of Ashoka (India's National Emblem)." },
+      { name: "Sanchi Stupa (UNESCO)", lat: 23.48, lng: 77.74, info: "MP · Commissioned by Ashoka; finest Mauryan/Shunga stupa." },
+      { name: "Dhauli (Kalinga Edict)", lat: 20.19, lng: 85.84, info: "Odisha · Site of Kalinga War (261 BCE) & Ashokan rock edict." }
+    ]
+  },
+  {
+    id: "gupta",
+    label: "Gupta & Classical Age (320–550 CE)",
+    short: "Gupta Empire",
+    summary: "Golden Age of Sanskrit literature, Nagara temple architecture, Nalanda Mahavihara, and Ajanta murals.",
+    sites: [
+      { name: "Nalanda Mahavihara (UNESCO)", lat: 25.14, lng: 85.44, info: "Bihar · Premier ancient residential university founded by Kumaragupta I." },
+      { name: "Ujjain", lat: 23.18, lng: 75.78, info: "MP · Second Gupta capital; cultural & astronomical hub." },
+      { name: "Ajanta & Ellora (UNESCO)", lat: 20.55, lng: 75.70, info: "Maharashtra · Rock-cut Buddhist, Hindu & Jain cave temples." },
+      { name: "Deogarh (Dashavatara)", lat: 24.53, lng: 78.24, info: "UP · Earliest surviving Panchayatana Nagara-style stone temple." }
+    ]
+  },
+  {
+    id: "chola_vijayanagara",
+    label: "Chola & Vijayanagara (900–1646 CE)",
+    short: "Chola & Vijayanagara",
+    summary: "Dravida temple architecture, Chola maritime expeditions to SE Asia, and Vijayanagara's Hampi capital.",
+    sites: [
+      { name: "Thanjavur (Brihadisvara)", lat: 10.78, lng: 79.13, info: "Tamil Nadu · Chola capital; Rajaraja I's UNESCO Great Living Chola Temple." },
+      { name: "Gangaikonda Cholapuram", lat: 11.21, lng: 79.45, info: "Tamil Nadu · Built by Rajendra Chola I after his Gangetic expedition." },
+      { name: "Hampi / Vijayanagara (UNESCO)", lat: 15.34, lng: 76.46, info: "Karnataka · Capital on Tungabhadra; Krishnadevaraya's golden era." },
+      { name: "Konark Sun Temple (UNESCO)", lat: 19.89, lng: 86.09, info: "Odisha · Eastern Ganga Kalinga architecture (Narasimhadeva I)." }
+    ]
+  },
+  {
+    id: "mughal_maratha",
+    label: "Mughal & Maratha Era (1526–1818 CE)",
+    short: "Mughal & Maratha",
+    summary: "Indo-Islamic synthesis (Fatehpur Sikri, Taj Mahal), Deccan forts of Chhatrapati Shivaji Maharaj, and Panipat battles.",
+    sites: [
+      { name: "Delhi / Shahjahanabad", lat: 28.65, lng: 77.24, info: "Red Fort & Jama Masjid; imperial Mughal seat." },
+      { name: "Agra & Fatehpur Sikri", lat: 27.17, lng: 78.04, info: "UP · Taj Mahal & Akbar's planned capital." },
+      { name: "Raigad Fort", lat: 18.23, lng: 73.44, info: "Maharashtra · Coronation capital of Chhatrapati Shivaji Maharaj (1674)." },
+      { name: "Panipat", lat: 29.39, lng: 76.97, info: "Haryana · Site of three decisive battles (1526, 1556, 1761)." }
+    ]
+  },
+  {
+    id: "modern",
+    label: "Freedom Struggle & Modern (1857–1950)",
+    short: "Freedom Struggle",
+    summary: "1857 Uprising, Dandi Salt March, INA, and Integration of Princely States.",
+    sites: [
+      { name: "Meerut", lat: 28.98, lng: 77.71, info: "UP · Starting point of the 1857 Revolt (10 May 1857)." },
+      { name: "Champaran", lat: 26.65, lng: 84.91, info: "Bihar · Mahatma Gandhi's first Satyagraha in India (1917)." },
+      { name: "Dandi (Sabarmati–Dandi)", lat: 20.88, lng: 72.80, info: "Gujarat · Culmination of the 1930 Salt March (Civil Disobedience)." },
+      { name: "Port Blair (Cellular Jail)", lat: 11.67, lng: 92.75, info: "Andaman · Iconic freedom struggle memorial; Netaji hoisted flag in 1943." }
+    ]
+  }
+];
+
+// World Geopolitical Blocs (Matched to Natural Earth country names in world-atlas)
+const WORLD_BLOCS = {
+  "NONE": { label: "All Countries (Political)", members: [] },
+  "QUAD": { label: "QUAD (4)", members: ["India", "United States of America", "Japan", "Australia"] },
+  "BRICS": { label: "BRICS+ (Core & Expanded)", members: ["Brazil", "Russia", "India", "China", "South Africa", "Egypt", "Ethiopia", "Iran", "United Arab Emirates", "Indonesia"] },
+  "G20": { label: "G20 Major Economies", members: ["Argentina", "Australia", "Brazil", "Canada", "China", "France", "Germany", "India", "Indonesia", "Italy", "Japan", "South Korea", "Mexico", "Russia", "Saudi Arabia", "South Africa", "Turkey", "United Kingdom", "United States of America"] },
+  "ASEAN": { label: "ASEAN (10)", members: ["Brunei", "Cambodia", "Indonesia", "Laos", "Malaysia", "Myanmar", "Philippines", "Singapore", "Thailand", "Vietnam"] },
+  "SCO": { label: "SCO (Shanghai Cooperation Org.)", members: ["China", "Russia", "India", "Pakistan", "Kazakhstan", "Kyrgyzstan", "Tajikistan", "Uzbekistan", "Iran", "Belarus"] },
+  "OPEC": { label: "OPEC Members", members: ["Algeria", "Congo", "Eq. Guinea", "Gabon", "Iran", "Iraq", "Kuwait", "Libya", "Nigeria", "Saudi Arabia", "United Arab Emirates", "Venezuela"] }
+};
+
+// World Maritime Chokepoints (EIA & Strategic Geography)
+const WORLD_CHOKEPOINTS = [
+  { name: "Strait of Malacca", lat: 2.5, lng: 101.2, info: "Connects Andaman Sea (Indian Ocean) & South China Sea. ~23.2 mb/d oil transit (EIA 1H25); narrowest ~1.5 nm." },
+  { name: "Strait of Hormuz", lat: 26.56, lng: 56.25, info: "Connects Persian Gulf & Gulf of Oman (Iran–Oman). ~20.9 mb/d oil & ~1/5 global LNG." },
+  { name: "Bab-el-Mandeb Strait", lat: 12.58, lng: 43.33, info: "'Gate of Tears' between Yemen & Djibouti/Eritrea; links Red Sea to Gulf of Aden." },
+  { name: "Suez Canal", lat: 30.45, lng: 32.35, info: "Egypt · Connects Mediterranean Sea & Red Sea (opened 1869)." },
+  { name: "Panama Canal", lat: 9.08, lng: -79.68, info: "Connects Atlantic & Pacific Oceans across Isthmus of Panama (opened 1914)." },
+  { name: "Strait of Gibraltar", lat: 35.97, lng: -5.50, info: "Between Spain & Morocco; natural gateway between Atlantic Ocean & Mediterranean Sea (~13 km)." },
+  { name: "Bosporus & Turkish Straits", lat: 41.12, lng: 29.08, info: "Turkey · Connects Black Sea & Sea of Marmara/Mediterranean." },
+  { name: "Palk Strait", lat: 9.8, lng: 79.5, info: "Between India (Tamil Nadu) & Sri Lanka; connects Bay of Bengal & Gulf of Mannar." }
+];
+
+// ============================================================
+// 3. APPLICATION STATE
+// ============================================================
+const state = {
+  mode: "india", // india | economy | history | world | about
+  theme: "atlas",
+  labelSize: "default",
+  lang: "en",
+  indiaTopo: null,
+  worldTopo: null,
+  districtCache: {},
+  activeState: null, // state name when drilled down or selected
+  drilledState: null, // state name whose districts are shown
+  layers: {
+    labels: true,
+    neighbors: true,
+    blindMap: false,
+    rivers: true,
+    dams: false,
+    passes: true,
+    ranges: false,
+    parks: false,
+    ramsar: false,
+    unesco: false,
+    biosphere: false,
+    ports: false,
+    nuclear: false,
+    mineral: false,
+    tropic: true,
+    ist: true
+  },
+  economyMetric: "political", // political | literacy | density | climate | soil
+  historyEra: "ivc",
+  worldBloc: "NONE",
+  worldChokepoints: true,
+  quizTheme: "all",
+  quizIndex: 0,
+  bookmarks: [],
+  compareStates: ["Maharashtra", "Tamil Nadu"],
+  quizScore: 0,
+  quizAnswered: false,
+  measureMode: false,
+  measurePoints: [],
+  zoomBehavior: null,
+  svgSelection: null
+};
+
+// Load saved preferences safely
+try {
+  const savedTheme = localStorage.getItem("bmp_theme");
+  const savedLabels = localStorage.getItem("bmp_labels");
+  const savedLang = localStorage.getItem("bmp_lang");
+  if (savedTheme) state.theme = savedTheme;
+  if (savedLabels) state.labelSize = savedLabels;
+  if (savedLang) state.lang = savedLang;
+  const savedBm = localStorage.getItem("bmp_bookmarks");
+  if (savedBm) state.bookmarks = JSON.parse(savedBm);
+} catch (e) {}
+
+// ============================================================
+// 4. INITIALIZATION & UI HELPERS
+// ============================================================
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+function applyThemeAndPrefs() {
+  document.body.setAttribute("data-theme", state.theme);
+  document.body.setAttribute("data-label-size", state.labelSize);
+  document.getElementById("select-theme").value = state.theme;
+  document.getElementById("select-labels").value = state.labelSize;
+
+  const dict = I18N[state.lang] || I18N.en;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key]) el.textContent = dict[key];
+  });
+}
+
+function syncHash() {
+  try {
+    const parts = [`mode=${state.mode}`];
+    if (state.activeState) parts.push(`state=${encodeURIComponent(state.activeState)}`);
+    if (state.mode === "economy") parts.push(`eco=${state.economyMetric}`);
+    if (state.mode === "history") parts.push(`era=${state.historyEra}`);
+    if (state.mode === "world") parts.push(`bloc=${state.worldBloc}`);
+    history.replaceState(null, "", "#" + parts.join("&"));
+  } catch (e) {}
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  state.measureMode = false;
+  state.measurePoints = [];
+  updateMeasureUI();
+
+  // Update Nav Tabs
+  document.querySelectorAll(".nav-tab").forEach(btn => {
+    const active = btn.getAttribute("data-mode") === mode;
+    if (active) {
+      btn.style.backgroundColor = "var(--accent)";
+      btn.style.color = "#ffffff";
+    } else {
+      btn.style.backgroundColor = "transparent";
+      btn.style.color = "var(--text-secondary)";
+    }
+  });
+
+  if (mode === "about") {
+    document.getElementById("workspace-view").classList.add("hidden");
+    document.getElementById("about-view").classList.remove("hidden");
+  } else {
+    document.getElementById("about-view").classList.add("hidden");
+    document.getElementById("workspace-view").classList.remove("hidden");
+    renderLeftControls();
+    renderMap();
+    if (!state.activeState) renderDefaultDossier();
+  }
+  syncHash();
+  lucide.createIcons();
+}
+
+function openPreset(preset) {
+  if (preset === "physical") {
+    state.layers.rivers = true;
+    state.layers.passes = true;
+    state.layers.parks = true;
+    state.layers.ramsar = true;
+    state.layers.tropic = true;
+    state.layers.ist = true;
+  
+  document.getElementById("btn-shortcuts").addEventListener("click", () => {
+    showToast("Shortcuts: [/] Search · [B] Blind Map · [D] Dark Mode · [M] Measure · [H] Study Hub");
+  });
+
+  document.addEventListener("keydown", e => {
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "select" || tag === "textarea") {
+      if (e.key === "Escape") e.target.blur();
+      return;
+    }
+    if (e.key === "/") { e.preventDefault(); document.getElementById("global-search").focus(); }
+    else if (e.key.toLowerCase() === "b") { state.layers.blindMap = !state.layers.blindMap; renderLeftControls(); renderMap(); showToast(state.layers.blindMap ? "Blind Map ON" : "Blind Map OFF"); }
+    else if (e.key.toLowerCase() === "d") { document.getElementById("btn-dark-toggle").click(); }
+    else if (e.key.toLowerCase() === "m") { document.getElementById("btn-measure").click(); }
+    else if (e.key.toLowerCase() === "h") { const hub = document.getElementById("hub"); if (hub) { hub.hidden = !hub.hidden; if (!hub.hidden) document.getElementById("hub-open").click(); } }
+    else if (e.key === "Escape") { const hub = document.getElementById("hub"); if (hub && !hub.hidden) hub.hidden = true; }
+  });
+
+  setMode("india");
+  }
+}
+
+// ============================================================
+// 5. LEFT CONTROL PANEL RENDERER
+// ============================================================
+function renderLeftControls() {
+  const container = document.getElementById("left-controls");
+  if (state.mode === "india") {
+    container.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">${I18N[state.lang].layers_title}</h2>
+          <button onclick="resetIndiaPresets()" class="text-[11px] font-semibold hover:underline" style="color: var(--accent);">Reset</button>
+        </div>
+
+        <!-- Quick Presets -->
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="applyIndiaPreset('upsc_core')" class="card-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold text-left hover:border-amber-500">🧭 Core Physical</button>
+          <button onclick="applyIndiaPreset('ecology')" class="card-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold text-left hover:border-amber-500">🌿 Ecology & Ramsar</button>
+          <button onclick="applyIndiaPreset('ports')" class="card-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold text-left hover:border-amber-500">⚓ Ports & Trade</button>
+          <button onclick="applyIndiaPreset('political')" class="card-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold text-left hover:border-amber-500">🗺️ Clean Political</button>
+        </div>
+
+        <!-- Layer Toggles -->
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">Drainage & Reference</div>
+          ${renderLayerCheckbox("rivers", "Himalayan & Peninsular Rivers", "#0284c7")}
+          ${renderLayerCheckbox("tropic", "Tropic of Cancer (23.5°N · 8 States)", "#dc2626")}
+          ${renderLayerCheckbox("ist", "IST Meridian (82.5°E · 5 States)", "#7c3aed")}
+          ${renderLayerCheckbox("neighbors", "Neighbouring Countries (9)", "#64748b")}
+          ${renderLayerCheckbox("labels", "State / UT Name Labels", "#4b5563")}
+          ${renderLayerCheckbox("blindMap", "🙈 Blind Map (Hide All Labels)", "#ef4444")}
+        </div>
+
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">Relief, Dams & Ecology</div>
+          ${renderLayerCheckbox("dams", "Major Dams & Reservoirs", "#0ea5e9")}
+          ${renderLayerCheckbox("passes", "Mountain Passes (Himalayas & Ghats)", "#b45309")}
+          ${renderLayerCheckbox("ranges", "Mountain Ranges & Coastal Plains", "#92400e")}
+          ${renderLayerCheckbox("parks", "National Parks & UNESCO Sites", "#15803d")}
+          ${renderLayerCheckbox("ramsar", "Ramsar Wetlands", "#0d9488")}
+          ${renderLayerCheckbox("unesco", "UNESCO Heritage Sites (45)", "#db2777")}
+          ${renderLayerCheckbox("biosphere", "Biosphere Reserves (18)", "#059669")}
+        </div>
+
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider mb-1" style="color: var(--text-muted);">Economy, Energy & Space</div>
+          ${renderLayerCheckbox("ports", "Major Sea Ports (13 Ports)", "#1d4ed8")}
+          ${renderLayerCheckbox("nuclear", "Nuclear Plants & ISRO SDSC", "#eab308")}
+          ${renderLayerCheckbox("mineral", "Major Mineral & Coal Belts", "#6b21a8")}
+        </div>
+
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">Study Utilities</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="openCompareModal()" class="panel-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:border-amber-500">⚖️ Compare States</button>
+            <button onclick="renderBookmarksDossier()" class="panel-surface border rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:border-amber-500">⭐ Saved (${state.bookmarks.length})</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (state.mode === "economy") {
+    const metrics = [
+      { id: "political", label: "Political Atlas (States & UTs)", desc: "28 States & 8 Union Territories" },
+      { id: "literacy", label: "Literacy Rate (2011 Census)", desc: "Kerala 94.0% (highest) · Bihar 61.8%" },
+      { id: "density", label: "Population Density (per km²)", desc: "Bihar 1,106 · Arunachal 17 · Delhi 11,320" },
+      { id: "climate", label: "Köppen Climate Regions", desc: "Am, Aw, BSh, BWh, Cwa, H zones" },
+      { id: "soil", label: "Major Soil & Crop Belts", desc: "Alluvial, Black Regur, Red, Laterite, Arid" },
+      { id: "polity", label: "Polity: 5th & 6th Schedules", desc: "6th Schedule (AMTM), 5th Schedule & High Courts" }
+    ];
+    container.innerHTML = `
+      <div class="space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">Maps+ & Economy Layers</h2>
+        <div class="space-y-1.5">
+          ${metrics.map(m => `
+            <button onclick="setEconomyMetric('${m.id}')" class="w-full text-left card-surface border rounded-xl p-2.5 transition ${state.economyMetric === m.id ? 'ring-2 ring-amber-500' : 'hover:opacity-90'}">
+              <div class="text-xs font-bold">${m.label}</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${m.desc}</div>
+            </button>
+          `).join("")}
+        </div>
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">Infrastructure Overlays</div>
+          ${renderLayerCheckbox("ports", "Major Sea Ports", "#1d4ed8")}
+          ${renderLayerCheckbox("rivers", "River Basins", "#0284c7")}
+        </div>
+      </div>
+    `;
+  } else if (state.mode === "history") {
+    container.innerHTML = `
+      <div class="space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">Historical Chronology</h2>
+        <div class="space-y-1.5">
+          ${HISTORY_ERAS.map(era => `
+            <button onclick="setHistoryEra('${era.id}')" class="w-full text-left card-surface border rounded-xl p-2.5 transition ${state.historyEra === era.id ? 'ring-2 ring-amber-500' : 'hover:opacity-90'}">
+              <div class="text-xs font-bold">${era.label}</div>
+              <div class="text-[11px] mt-0.5 line-clamp-2" style="color: var(--text-muted);">${era.summary}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  } else if (state.mode === "quiz") {
+    const pool = getQuizPool();
+    const q = pool[state.quizIndex] || pool[0];
+    container.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">PYQ & Map Drill</h2>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold" style="background: var(--accent-soft); color: var(--accent);">Score: ${state.quizScore} / ${pool.length}</span>
+        </div>
+
+        <div class="card-surface border rounded-xl p-2.5 space-y-1.5 text-xs">
+          <label class="text-[10px] font-bold uppercase tracking-wider block" style="color: var(--text-muted);">Select Quiz Theme</label>
+          <select onchange="setQuizTheme(this.value)" class="w-full panel-surface border rounded-lg px-2 py-1.5 text-xs font-semibold cursor-pointer">
+            ${QUIZ_THEMES.map(t => `<option value="${t.id}" ${state.quizTheme === t.id ? "selected" : ""}>${t.label}</option>`).join("")}
+          </select>
+        </div>
+
+        <div class="card-surface border rounded-xl p-3.5 space-y-2.5 text-xs">
+          <div class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--accent);">Q ${state.quizIndex + 1} of ${pool.length} · ${q.type === "map" ? "CLICK ON MAP" : "UPSC / SSC MCQ"}</div>
+          <p class="font-bold text-sm leading-snug">${q.q}</p>
+          ${q.type === "mcq" ? `
+            <div class="space-y-1.5 pt-1">
+              ${q.options.map((opt, idx) => `
+                <button onclick="answerMcq(${idx})" class="w-full text-left panel-surface border rounded-lg px-2.5 py-2 text-xs font-medium hover:border-amber-500 transition">${String.fromCharCode(65 + idx)}. ${opt}</button>
+              `).join("")}
+            </div>
+          ` : `<p class="text-[11px]" style="color: var(--text-muted);">👆 Click directly on the matching state on the India map to answer.</p>`}
+          <div id="quiz-feedback" class="hidden rounded-lg p-2.5 text-xs leading-relaxed"></div>
+          <div class="flex gap-2 pt-1">
+            <button onclick="nextQuizQuestion()" class="flex-1 py-2 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Next Question →</button>
+            <button onclick="resetQuiz()" class="px-3 py-2 rounded-lg text-xs font-semibold card-surface border">Reset</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (state.mode === "world") {
+    container.innerHTML = `
+      <div class="space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">Geopolitical Blocs</h2>
+        <div class="space-y-1.5">
+          ${Object.entries(WORLD_BLOCS).map(([key, val]) => `
+            <button onclick="setWorldBloc('${key}')" class="w-full text-left card-surface border rounded-xl px-3 py-2 text-xs font-semibold transition ${state.worldBloc === key ? 'ring-2 ring-amber-500' : 'hover:opacity-90'}">
+              ${val.label}
+            </button>
+          `).join("")}
+        </div>
+        <div class="card-surface border rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">Strategic Overlays</div>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" ${state.worldChokepoints ? "checked" : ""} onchange="toggleWorldChokepoints(this.checked)" class="rounded text-amber-600" />
+            <span>Maritime Oil Chokepoints & Straits</span>
+          </label>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function renderLayerCheckbox(key, label, dotColor) {
+  return `
+    <label class="flex items-center gap-2 cursor-pointer select-none">
+      <input type="checkbox" ${state.layers[key] ? "checked" : ""} onchange="toggleLayer('${key}', this.checked)" class="rounded" />
+      <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${dotColor};"></span>
+      <span class="leading-tight">${label}</span>
+    </label>
+  `;
+}
+
+function toggleLayer(key, val) {
+  state.layers[key] = val;
+  renderMap();
+}
+
+function applyIndiaPreset(preset) {
+  if (preset === "upsc_core") {
+    Object.assign(state.layers, { rivers: true, passes: true, tropic: true, ist: true, parks: false, ramsar: false, ports: false, labels: true });
+  } else if (preset === "ecology") {
+    Object.assign(state.layers, { rivers: true, passes: false, tropic: false, ist: false, parks: true, ramsar: true, ports: false, labels: true });
+  } else if (preset === "ports") {
+    Object.assign(state.layers, { rivers: false, passes: false, tropic: true, ist: true, parks: false, ramsar: false, ports: true, labels: true });
+  } else if (preset === "political") {
+    Object.assign(state.layers, { rivers: false, passes: false, tropic: false, ist: false, parks: false, ramsar: false, ports: false, labels: true });
+  }
+  renderLeftControls();
+  renderMap();
+}
+
+
+function getQuizPool() {
+  if (state.quizTheme === "all") return QUIZ_QUESTIONS;
+  return QUIZ_QUESTIONS.filter(q => q.theme === state.quizTheme);
+}
+
+function setQuizTheme(themeId) {
+  state.quizTheme = themeId;
+  state.quizIndex = 0;
+  state.quizScore = 0;
+  state.quizAnswered = false;
+  state.activeState = null;
+  renderLeftControls();
+  renderMap();
+}
+
+function isBookmarked(kind, name) {
+  return state.bookmarks.some(b => b.kind === kind && b.name === name);
+}
+
+function toggleBookmark(kind, name) {
+  const idx = state.bookmarks.findIndex(b => b.kind === kind && b.name === name);
+  if (idx >= 0) {
+    state.bookmarks.splice(idx, 1);
+    showToast("Removed from Revision Deck");
+  } else {
+    state.bookmarks.push({ kind, name });
+    showToast("Saved to Revision Deck ⭐");
+  }
+  try { localStorage.setItem("bmp_bookmarks", JSON.stringify(state.bookmarks)); } catch (e) {}
+  renderLeftControls();
+  if (kind === "State") renderStateDossier(name);
+}
+
+function renderBookmarksDossier() {
+  const el = document.getElementById("dossier-content");
+  el.innerHTML = `
+    <div class="space-y-3">
+      <div>
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">Personal Study</span>
+        <h2 class="text-xl font-extrabold mt-0.5">⭐ Saved Revision Deck</h2>
+      </div>
+      ${state.bookmarks.length === 0 ? `
+        <div class="card-surface border rounded-xl p-4 text-xs" style="color: var(--text-secondary);">
+          No saved items yet. Click the <strong>☆</strong> star on any State or District dossier to bookmark it for quick exam revision.
+        </div>
+      ` : `
+        <div class="space-y-2">
+          ${state.bookmarks.map((b, i) => `
+            <div class="card-surface border rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <div class="font-bold">${b.name}</div>
+                <div class="text-[10px] uppercase" style="color: var(--text-muted);">${b.kind}</div>
+              </div>
+              <div class="flex gap-1.5">
+                ${b.kind === "State" ? `<button onclick="focusState('${b.name}')" class="px-2 py-1 rounded text-[11px] font-bold text-white" style="background: var(--accent);">Open</button>` : ""}
+                <button onclick="state.bookmarks.splice(${i},1); try{localStorage.setItem('bmp_bookmarks',JSON.stringify(state.bookmarks))}catch(e){}; renderLeftControls(); renderBookmarksDossier();" class="px-2 py-1 rounded text-[11px] card-surface border">✕</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function openCompareModal() {
+  const states = Object.keys(STATE_DATA).sort();
+  const [s1, s2] = state.compareStates;
+  const d1 = STATE_DATA[s1], d2 = STATE_DATA[s2];
+  const p1 = STATE_POLITY[s1], p2 = STATE_POLITY[s2];
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3">
+      <div>
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">Side-by-Side Analysis</span>
+        <h2 class="text-lg font-extrabold mt-0.5">⚖️ Compare Two States</h2>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <select onchange="state.compareStates[0]=this.value; openCompareModal();" class="card-surface border rounded-lg px-2 py-1.5 font-semibold">
+          ${states.map(st => `<option value="${st}" ${st === s1 ? "selected" : ""}>${st}</option>`).join("")}
+        </select>
+        <select onchange="state.compareStates[1]=this.value; openCompareModal();" class="card-surface border rounded-lg px-2 py-1.5 font-semibold">
+          ${states.map(st => `<option value="${st}" ${st === s2 ? "selected" : ""}>${st}</option>`).join("")}
+        </select>
+      </div>
+      <div class="card-surface border rounded-xl overflow-hidden text-[11px]">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="panel-surface border-b" style="border-color: var(--border-color);">
+              <th class="p-2 font-bold">Metric</th>
+              <th class="p-2 font-bold">${s1}</th>
+              <th class="p-2 font-bold">${s2}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-color);">
+            <tr><td class="p-2 font-semibold">Capital</td><td class="p-2">${d1.capital}</td><td class="p-2">${d2.capital}</td></tr>
+            <tr><td class="p-2 font-semibold">Literacy</td><td class="p-2">${d1.literacy}%</td><td class="p-2">${d2.literacy}%</td></tr>
+            <tr><td class="p-2 font-semibold">Density</td><td class="p-2">${d1.density}/km²</td><td class="p-2">${d2.density}/km²</td></tr>
+            <tr><td class="p-2 font-semibold">Climate</td><td class="p-2">${d1.climate}</td><td class="p-2">${d2.climate}</td></tr>
+            <tr><td class="p-2 font-semibold">Top Crops</td><td class="p-2">${d1.crop}</td><td class="p-2">${d2.crop}</td></tr>
+            <tr><td class="p-2 font-semibold">Lok Sabha</td><td class="p-2">${p1 ? p1.seats : "—"}</td><td class="p-2">${p2 ? p2.seats : "—"}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function handleQuizMapClick(clickedState) {
+  const pool = getQuizPool();
+  const q = pool[state.quizIndex];
+  if (!q || q.type !== "map" || state.quizAnswered) return;
+  state.quizAnswered = true;
+  const ok = clickedState === q.answer;
+  if (ok) state.quizScore++;
+  state.activeState = q.answer;
+  renderMap();
+  const fb = document.getElementById("quiz-feedback");
+  if (fb) {
+    fb.classList.remove("hidden");
+    fb.style.background = ok ? "#dcfce7" : "#fee2e2";
+    fb.style.color = ok ? "#14532d" : "#7f1d1d";
+    fb.innerHTML = `<strong>${ok ? "✅ Correct!" : "❌ You clicked " + clickedState + ". Answer: " + q.answer}</strong><br/>${q.exp}`;
+  }
+}
+
+function answerMcq(idx) {
+  const pool = getQuizPool();
+  const q = pool[state.quizIndex];
+  if (!q || q.type !== "mcq" || state.quizAnswered) return;
+  state.quizAnswered = true;
+  const ok = idx === q.correct;
+  if (ok) state.quizScore++;
+  const fb = document.getElementById("quiz-feedback");
+  if (fb) {
+    fb.classList.remove("hidden");
+    fb.style.background = ok ? "#dcfce7" : "#fee2e2";
+    fb.style.color = ok ? "#14532d" : "#7f1d1d";
+    fb.innerHTML = `<strong>${ok ? "✅ Correct!" : "❌ Answer: " + q.options[q.correct]}</strong><br/>${q.exp}`;
+  }
+}
+
+function nextQuizQuestion() {
+  state.quizAnswered = false;
+  state.activeState = null;
+  const pool = getQuizPool();
+  state.quizIndex = (state.quizIndex + 1) % pool.length;
+  renderLeftControls();
+  renderMap();
+}
+
+function resetQuiz() {
+  state.quizIndex = 0;
+  state.quizScore = 0;
+  state.quizAnswered = false;
+  state.activeState = null;
+  renderLeftControls();
+  renderMap();
+}
+
+function resetIndiaPresets() {
+  applyIndiaPreset("upsc_core");
+}
+
+function setEconomyMetric(id) {
+  state.economyMetric = id;
+  renderLeftControls();
+  renderMap();
+  syncHash();
+}
+
+function setHistoryEra(id) {
+  state.historyEra = id;
+  renderLeftControls();
+  renderMap();
+  const era = HISTORY_ERAS.find(e => e.id === id);
+  if (era) renderHistoryDossier(era);
+  syncHash();
+}
+
+function setWorldBloc(key) {
+  state.worldBloc = key;
+  renderLeftControls();
+  renderMap();
+  syncHash();
+}
+
+function toggleWorldChokepoints(val) {
+  state.worldChokepoints = val;
+  renderMap();
+}
+
+// ============================================================
+// 6. DATA LOADING & VECTOR MAP RENDERING (D3 + TOPOJSON)
+// ============================================================
+const INDIA_TOPO_URL = "https://cdn.jsdelivr.net/gh/udit-001/india-maps-data@main/topojson/india.json";
+const WORLD_TOPO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+
+async function ensureIndiaData() {
+  if (state.indiaTopo) return state.indiaTopo;
+  document.getElementById("map-loader").classList.remove("hidden");
+  try {
+    const res = await fetch(INDIA_TOPO_URL);
+    if (!res.ok) throw new Error("Failed to fetch India TopoJSON");
+    state.indiaTopo = await res.json();
+    return state.indiaTopo;
+  } catch (err) {
+    showToast("Could not load India vector map from CDN.");
+    return null;
+  } finally {
+    document.getElementById("map-loader").classList.add("hidden");
+  }
+}
+
+async function ensureWorldData() {
+  if (state.worldTopo) return state.worldTopo;
+  document.getElementById("map-loader").classList.remove("hidden");
+  try {
+    const res = await fetch(WORLD_TOPO_URL);
+    if (!res.ok) throw new Error("Failed to fetch World TopoJSON");
+    state.worldTopo = await res.json();
+    return state.worldTopo;
+  } catch (err) {
+    showToast("Could not load World vector map from CDN.");
+    return null;
+  } finally {
+    document.getElementById("map-loader").classList.add("hidden");
+  }
+}
+
+async function drillIntoState(stateName) {
+  const info = STATE_DATA[stateName];
+  if (!info || !info.slug) {
+    showToast("District boundaries unavailable for " + stateName);
+    return;
+  }
+  document.getElementById("map-loader").classList.remove("hidden");
+  try {
+    if (!state.districtCache[info.slug]) {
+      const url = `https://cdn.jsdelivr.net/gh/udit-001/india-maps-data@main/topojson/states/${info.slug}.json`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("District fetch failed");
+      state.districtCache[info.slug] = await res.json();
+    }
+    state.drilledState = stateName;
+    document.getElementById("btn-back-india").classList.remove("hidden");
+    renderMap();
+  } catch (e) {
+    showToast("Could not load districts for " + stateName);
+  } finally {
+    document.getElementById("map-loader").classList.add("hidden");
+  }
+}
+
+function exitDistrictDrill() {
+  state.drilledState = null;
+  document.getElementById("btn-back-india").classList.add("hidden");
+  renderMap();
+}
+
+function getEconomyColor(stateName) {
+  const d = STATE_DATA[stateName];
+  if (!d) return "var(--state-fill)";
+  if (state.economyMetric === "political") {
+    return d.type === "Union Territory" ? "#fde68a" : "var(--state-fill)";
+  }
+  if (state.economyMetric === "literacy") {
+    const scale = d3.scaleSequential(d3.interpolateYlGnBu).domain([60, 95]);
+    return scale(d.literacy);
+  }
+  if (state.economyMetric === "density") {
+    const scale = d3.scaleSequentialLog(d3.interpolateYlOrRd).domain([10, 12000]);
+    return scale(Math.max(10, d.density));
+  }
+  if (state.economyMetric === "climate") {
+    if (d.climate.includes("H")) return "#93c5fd";
+    if (d.climate.includes("BWh")) return "#fcd34d";
+    if (d.climate.includes("BSh")) return "#fdba74";
+    if (d.climate.includes("Am")) return "#34d399";
+    if (d.climate.includes("Aw")) return "#a7f3d0";
+    return "#fde68a";
+  }
+  if (state.economyMetric === "polity") {
+    const pol = STATE_POLITY[stateName];
+    if (!pol) return "var(--state-fill)";
+    if (pol.schedule.includes("6th")) return "#f43f5e";
+    if (pol.schedule.includes("5th")) return "#f59e0b";
+    if (pol.schedule.includes("Art. 371")) return "#8b5cf6";
+    return "var(--state-fill)";
+  }
+  if (state.economyMetric === "soil") {
+    if (d.soil.includes("Black")) return "#475569";
+    if (d.soil.includes("Alluvial")) return "#86efac";
+    if (d.soil.includes("Red")) return "#fca5a5";
+    if (d.soil.includes("Laterite")) return "#fdba74";
+    if (d.soil.includes("Desert") || d.soil.includes("Arid")) return "#fde047";
+    return "#cbd5e1";
+  }
+  return "var(--state-fill)";
+}
+
+function updateLegend() {
+  const leg = document.getElementById("map-legend");
+  if (state.mode === "economy" && state.economyMetric !== "political") {
+    leg.classList.remove("hidden");
+    if (state.economyMetric === "literacy") {
+      leg.innerHTML = `<div class="font-bold mb-1">Literacy Rate (2011 Census)</div><div class="flex items-center gap-2"><span>60%</span><div class="h-2.5 flex-1 rounded" style="background: linear-gradient(to right, #ffffd9, #41b6c4, #081d58);"></div><span>95%</span></div>`;
+    } else if (state.economyMetric === "density") {
+      leg.innerHTML = `<div class="font-bold mb-1">Population Density (per km²)</div><div class="flex items-center gap-2"><span>3</span><div class="h-2.5 flex-1 rounded" style="background: linear-gradient(to right, #ffffcc, #fd8d3c, #800026);"></div><span>11,320</span></div>`;
+    } else if (state.economyMetric === "climate") {
+      leg.innerHTML = `<div class="font-bold mb-1">Köppen Climate</div><div class="grid grid-cols-2 gap-x-3 gap-y-1"><span><i class="inline-block w-2.5 h-2.5 rounded bg-emerald-400 mr-1"></i>Monsoon (Am)</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-emerald-200 mr-1"></i>Savanna (Aw)</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-amber-300 mr-1"></i>Arid (BWh)</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-blue-300 mr-1"></i>Mountain (H)</span></div>`;
+    } else if (state.economyMetric === "polity") {
+      leg.innerHTML = `<div class="font-bold mb-1">Constitutional Schedules</div><div class="space-y-1"><div><i class="inline-block w-2.5 h-2.5 rounded bg-rose-500 mr-1"></i>6th Schedule (Assam, Meghalaya, Tripura, Mizoram)</div><div><i class="inline-block w-2.5 h-2.5 rounded bg-amber-500 mr-1"></i>5th Schedule Areas</div><div><i class="inline-block w-2.5 h-2.5 rounded bg-violet-500 mr-1"></i>Article 371 Special Provisions</div></div>`;
+    } else if (state.economyMetric === "soil") {
+      leg.innerHTML = `<div class="font-bold mb-1">Major Soil Groups</div><div class="grid grid-cols-2 gap-x-3 gap-y-1"><span><i class="inline-block w-2.5 h-2.5 rounded bg-green-300 mr-1"></i>Alluvial</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-slate-600 mr-1"></i>Black (Regur)</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-red-300 mr-1"></i>Red & Yellow</span><span><i class="inline-block w-2.5 h-2.5 rounded bg-orange-300 mr-1"></i>Laterite</span></div>`;
+    }
+  } else {
+    leg.classList.add("hidden");
+  }
+}
+
+async function renderMap() {
+  const container = document.getElementById("map-container");
+  const width = container.clientWidth || 720;
+  const height = container.clientHeight || 540;
+  const svg = d3.select("#map-svg").attr("viewBox", `0 0 ${width} ${height}`);
+  svg.selectAll("*").remove();
+
+  const g = svg.append("g").attr("class", "map-root");
+  const zoom = d3.zoom().scaleExtent([1, 14]).on("zoom", (event) => {
+    g.attr("transform", event.transform);
+  });
+  svg.call(zoom);
+  state.zoomBehavior = zoom;
+  state.svgSelection = svg;
+
+  updateLegend();
+
+  if (state.mode === "world") {
+    document.getElementById("breadcrumb-text").textContent = state.worldBloc === "NONE" ? "World Atlas — 190+ Countries" : `World Atlas — ${WORLD_BLOCS[state.worldBloc].label}`;
+    document.getElementById("btn-back-india").classList.add("hidden");
+    const topo = await ensureWorldData();
+    const countries = topo ? topojson.feature(topo, topo.objects.countries) : { type: "FeatureCollection", features: [] };
+    const fitTarget = topo ? countries : { type: "Sphere" };
+    const projection = d3.geoNaturalEarth1().fitExtent([[18, 18], [width - 18, height - 18]], fitTarget);
+    const path = d3.geoPath(projection);
+
+    // Graticule
+    g.append("path")
+      .datum(d3.geoGraticule10())
+      .attr("d", path)
+      .attr("fill", "none")
+      .attr("stroke", "var(--border-color)")
+      .attr("stroke-width", 0.5)
+      .attr("stroke-opacity", 0.6);
+
+    const blocMembers = WORLD_BLOCS[state.worldBloc]?.members || [];
+
+    g.selectAll("path.country")
+      .data(countries.features)
+      .join("path")
+      .attr("class", "state-path country")
+      .attr("d", path)
+      .attr("fill", d => {
+        const name = d.properties.name || "";
+        if (state.worldBloc !== "NONE" && blocMembers.includes(name)) return "var(--accent)";
+        if (name === "India") return "#f59e0b";
+        return "var(--state-fill)";
+      })
+      .attr("stroke", "var(--state-stroke)")
+      .attr("stroke-width", 0.5)
+      .on("mousemove", (event, d) => showTooltip(event, `<strong>${d.properties.name || "Territory"}</strong>`))
+      .on("mouseleave", hideTooltip)
+      .on("click", (event, d) => {
+        if (state.measureMode) { handleMeasureClick(event, projection); return; }
+        renderCountryDossier(d.properties.name || "Territory");
+      });
+
+    // World Chokepoints
+    if (state.worldChokepoints) {
+      const pts = g.selectAll("g.chokepoint")
+        .data(WORLD_CHOKEPOINTS)
+        .join("g")
+        .attr("class", "chokepoint cursor-pointer")
+        .attr("transform", d => {
+          const p = projection([d.lng, d.lat]);
+          return p ? `translate(${p[0]},${p[1]})` : "translate(-999,-999)";
+        })
+        .on("mousemove", (event, d) => showTooltip(event, `<strong>⚓ ${d.name}</strong><br/>${d.info}`))
+        .on("mouseleave", hideTooltip)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          renderPointDossier({ name: d.name, cat: "Maritime Chokepoint", state: "Global Ocean", info: d.info, lat: d.lat, lng: d.lng });
+        });
+
+      pts.append("circle").attr("r", 4.5).attr("fill", "#dc2626").attr("stroke", "#fff").attr("stroke-width", 1.2);
+      if (!state.layers.blindMap) pts.append("text").attr("class", "map-label").attr("x", 7).attr("y", 3).text(d => d.name);
+    }
+
+    setupMeasureOverlay(svg, g, projection);
+    return;
+  }
+
+  // INDIA MODES (india | economy | history)
+  const topo = await ensureIndiaData();
+
+  let features = [];
+  let isDistrictView = false;
+
+  if (state.drilledState && state.mode === "india") {
+    const slug = STATE_DATA[state.drilledState]?.slug;
+    const dTopo = state.districtCache[slug];
+    if (dTopo) {
+      const objKey = Object.keys(dTopo.objects)[0];
+      features = topojson.feature(dTopo, dTopo.objects[objKey]).features;
+      isDistrictView = true;
+      document.getElementById("breadcrumb-text").textContent = `${state.drilledState} — District Boundaries (${features.length})`;
+    }
+  }
+
+  if (!isDistrictView) {
+    if (topo) {
+      const objKey = topo.objects.states ? "states" : Object.keys(topo.objects)[0];
+      features = topojson.feature(topo, topo.objects[objKey]).features;
+    }
+    document.getElementById("breadcrumb-text").textContent =
+      state.mode === "history" ? `History & Art — ${HISTORY_ERAS.find(e => e.id === state.historyEra)?.short}` :
+      state.mode === "economy" ? `Maps+ & Economy — ${state.economyMetric.toUpperCase()}` :
+      "India — 28 States & 8 UTs";
+  }
+
+  const fallbackBbox = { type: "Feature", geometry: { type: "Polygon", coordinates: [[[68, 6.5], [97.5, 6.5], [97.5, 37.5], [68, 37.5], [68, 6.5]]] } };
+  const fc = features.length ? { type: "FeatureCollection", features } : fallbackBbox;
+  const projection = d3.geoMercator().fitExtent([[24, 34], [width - 24, height - 24]], fc);
+  const path = d3.geoPath(projection);
+
+  // Graticule
+  g.append("path")
+    .datum(d3.geoGraticule().step([4, 4])())
+    .attr("d", path)
+    .attr("fill", "none")
+    .attr("stroke", "var(--border-color)")
+    .attr("stroke-width", 0.4)
+    .attr("stroke-opacity", 0.5);
+
+  // Neighboring Countries Overlay (from World Atlas)
+  if (state.layers.neighbors && !isDistrictView) {
+    ensureWorldData().then(wTopo => {
+      if (!wTopo) return;
+      const allCountries = topojson.feature(wTopo, wTopo.objects.countries).features;
+      const neighborFeatures = allCountries.filter(c => NEIGHBORS_DATA[c.properties.name]);
+      const nbGroup = g.insert("g", ":first-child").attr("class", "neighbors-layer");
+      nbGroup.selectAll("path.neighbor-poly")
+        .data(neighborFeatures)
+        .join("path")
+        .attr("class", "neighbor-poly cursor-pointer")
+        .attr("d", path)
+        .attr("fill", state.theme === "dark" ? "#1e293b" : "#e5e0d5")
+        .attr("fill-opacity", 0.72)
+        .attr("stroke", "#94a3b8")
+        .attr("stroke-width", 0.8)
+        .attr("stroke-dasharray", "3,2")
+        .on("mousemove", (event, d) => {
+          const nb = NEIGHBORS_DATA[d.properties.name];
+          showTooltip(event, `<strong>🌍 ${d.properties.name}</strong><br/><span style="color:var(--text-muted)">Border: ${nb.borderKm}</span>`);
+        })
+        .on("mouseleave", hideTooltip)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          renderNeighborDossier(d.properties.name);
+        });
+
+      Object.entries(NEIGHBOR_COORDS).forEach(([name, coord]) => {
+        const pt = projection(coord);
+        if (!pt || pt[0] < -40 || pt[0] > width + 40 || pt[1] < -40 || pt[1] > height + 40) return;
+        nbGroup.append("text")
+          .attr("x", pt[0]).attr("y", pt[1])
+          .attr("text-anchor", "middle")
+          .attr("font-size", "9px")
+          .attr("font-weight", "700")
+          .attr("letter-spacing", "0.08em")
+          .attr("fill", "var(--text-muted)")
+          .attr("class", "cursor-pointer uppercase")
+          .text(name)
+          .on("click", (event) => { event.stopPropagation(); renderNeighborDossier(name); });
+      });
+    });
+  }
+
+  // Draw State / District Polygons
+  g.selectAll("path.admin-poly")
+    .data(features)
+    .join("path")
+    .attr("class", "state-path admin-poly")
+    .attr("d", path)
+    .attr("fill", d => {
+      if (isDistrictView) return "var(--state-fill)";
+      const rawName = d.properties.st_nm || d.properties.ST_NM || d.properties.NAME_1 || d.properties.name || "";
+      const sName = normalizeStateName(rawName);
+      if (state.activeState === sName) return "var(--state-active)";
+      if (state.mode === "economy") return getEconomyColor(sName);
+      return "var(--state-fill)";
+    })
+    .attr("stroke", "var(--state-stroke)")
+    .attr("stroke-width", isDistrictView ? 0.6 : 0.8)
+    .on("mousemove", (event, d) => {
+      const p = d.properties;
+      const label = isDistrictView
+        ? (p.district || p.dtname || p.DISTRICT || p.name || "District")
+        : normalizeStateName(p.st_nm || p.ST_NM || p.NAME_1 || p.name || "");
+      const extra = !isDistrictView && STATE_DATA[label] ? `<br/><span style="color:var(--text-muted)">Capital: ${STATE_DATA[label].capital}</span>` : "";
+      showTooltip(event, `<strong>${label}</strong>${extra}`);
+    })
+    .on("mouseleave", hideTooltip)
+    .on("click", (event, d) => {
+      if (state.measureMode) { handleMeasureClick(event, projection); return; }
+      const p = d.properties;
+      if (isDistrictView) {
+        const dist = p.district || p.dtname || p.DISTRICT || p.name || "District";
+        renderDistrictDossier(dist, state.drilledState);
+      } else {
+        const sName = normalizeStateName(p.st_nm || p.ST_NM || p.NAME_1 || p.name || "");
+        if (state.mode === "quiz") {
+          handleQuizMapClick(sName);
+          return;
+        }
+        state.activeState = sName;
+        renderMap();
+        renderStateDossier(sName);
+        syncHash();
+      }
+    });
+
+  // Labels
+  if (state.layers.labels && !state.layers.blindMap && !isDistrictView) {
+    g.selectAll("text.state-label")
+      .data(features)
+      .join("text")
+      .attr("class", "map-label state-label")
+      .attr("transform", d => {
+        const c = path.centroid(d);
+        return isNaN(c[0]) ? "translate(-999,-999)" : `translate(${c[0]},${c[1]})`;
+      })
+      .attr("text-anchor", "middle")
+      .text(d => {
+        const n = normalizeStateName(d.properties.st_nm || d.properties.ST_NM || d.properties.NAME_1 || d.properties.name || "");
+        if (n.length > 18) return n.split(" ").map(w => w[0]).join("");
+        return n;
+      });
+  }
+
+  // Reference Lines: Tropic of Cancer (23.5°N) & IST Meridian (82.5°E)
+  if ((state.mode === "india" || state.mode === "economy") && !isDistrictView) {
+    if (state.layers.tropic) {
+      const tropicLine = { type: "LineString", coordinates: d3.range(67, 98, 1).map(lng => [lng, 23.5]) };
+      g.append("path").datum(tropicLine).attr("d", path)
+        .attr("fill", "none").attr("stroke", "#dc2626").attr("stroke-width", 1.3).attr("stroke-dasharray", "5,4");
+      const tp = projection([68.5, 23.5]);
+      if (tp) g.append("text").attr("x", tp[0]).attr("y", tp[1] - 4).attr("fill", "#dc2626").attr("font-size", "9px").attr("font-weight", "700").text("23.5°N Tropic of Cancer");
+    }
+    if (state.layers.ist) {
+      const istLine = { type: "LineString", coordinates: d3.range(7, 37, 1).map(lat => [82.5, lat]) };
+      g.append("path").datum(istLine).attr("d", path)
+        .attr("fill", "none").attr("stroke", "#7c3aed").attr("stroke-width", 1.3).attr("stroke-dasharray", "5,4");
+      const ip = projection([82.5, 9.2]);
+      if (ip) g.append("text").attr("x", ip[0] + 4).attr("y", ip[1]).attr("fill", "#7c3aed").attr("font-size", "9px").attr("font-weight", "700").text("82.5°E IST Meridian");
+    }
+  }
+
+  // Mountain Ranges & Coastal Plains Overlay
+  if (state.mode === "india" && state.layers.ranges && !isDistrictView) {
+    const rLine = d3.line().curve(d3.curveCatmullRom.alpha(0.5)).x(d => projection(d)[0]).y(d => projection(d)[1]);
+    g.selectAll("path.range-line")
+      .data(RANGES_AND_COASTS)
+      .join("path")
+      .attr("class", "range-line cursor-pointer")
+      .attr("d", d => rLine(d.coords))
+      .attr("fill", "none")
+      .attr("stroke", d => d.type === "Range" ? "#92400e" : "#0891b2")
+      .attr("stroke-width", 4)
+      .attr("stroke-opacity", 0.65)
+      .attr("stroke-linecap", "round")
+      .on("mousemove", (event, d) => showTooltip(event, `<strong>⛰️ ${d.name}</strong> (${d.type})<br/>${d.info}`))
+      .on("mouseleave", hideTooltip)
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        renderPointDossier({ name: d.name, cat: d.type, state: "Physiography", info: d.info, lat: d.coords[0][1], lng: d.coords[0][0] });
+      });
+  }
+
+  // Rivers Overlay
+  if ((state.mode === "india" || state.mode === "economy") && state.layers.rivers) {
+    const lineGen = d3.line().curve(d3.curveCatmullRom.alpha(0.5)).x(d => projection(d)[0]).y(d => projection(d)[1]);
+    g.selectAll("path.river-line")
+      .data(RIVERS_DATA)
+      .join("path")
+      .attr("class", "river-line cursor-pointer")
+      .attr("d", d => lineGen(d.coords))
+      .attr("fill", "none")
+      .attr("stroke", "#0284c7")
+      .attr("stroke-width", 2.2)
+      .attr("stroke-linecap", "round")
+      .on("mousemove", (event, d) => showTooltip(event, `<strong>🌊 ${d.name}</strong><br/>Origin: ${d.origin}`))
+      .on("mouseleave", hideTooltip)
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        renderRiverDossier(d);
+      });
+  }
+
+  // Point Overlays (Passes, Parks, Ramsar, Ports)
+  if (state.mode === "india" || state.mode === "economy") {
+    const activeCats = [];
+    if (state.mode === "india") {
+      if (state.layers.passes) activeCats.push("pass");
+      if (state.layers.dams) activeCats.push("dam");
+      if (state.layers.parks) activeCats.push("park");
+      if (state.layers.ramsar) activeCats.push("ramsar");
+      if (state.layers.unesco) activeCats.push("unesco");
+      if (state.layers.biosphere) activeCats.push("biosphere");
+      if (state.layers.nuclear) activeCats.push("nuclear");
+      if (state.layers.mineral) activeCats.push("mineral");
+    }
+    if (state.layers.ports) activeCats.push("port");
+
+    const ptsData = INDIA_POINTS.filter(pt => activeCats.includes(pt.cat));
+    const catColors = { pass: "#b45309", dam: "#0ea5e9", park: "#15803d", ramsar: "#0d9488", port: "#1d4ed8", nuclear: "#eab308", mineral: "#6b21a8", unesco: "#db2777", biosphere: "#059669" };
+
+    const pts = g.selectAll("g.india-pt")
+      .data(ptsData)
+      .join("g")
+      .attr("class", "india-pt cursor-pointer")
+      .attr("transform", d => {
+        const p = projection([d.lng, d.lat]);
+        return p ? `translate(${p[0]},${p[1]})` : "translate(-999,-999)";
+      })
+      .on("mousemove", (event, d) => showTooltip(event, `<strong>${d.name}</strong> (${d.state})<br/>${d.info}`))
+      .on("mouseleave", hideTooltip)
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        renderPointDossier(d);
+      });
+
+    pts.append("circle").attr("r", 4.5).attr("fill", d => catColors[d.cat] || "#333").attr("stroke", "#fff").attr("stroke-width", 1.2);
+    if (!state.layers.blindMap) pts.append("text").attr("class", "map-label").attr("x", 6).attr("y", 3).text(d => d.name);
+  }
+
+  // History Era Sites
+  if (state.mode === "history") {
+    const era = HISTORY_ERAS.find(e => e.id === state.historyEra) || HISTORY_ERAS[0];
+    const hPts = g.selectAll("g.hist-pt")
+      .data(era.sites)
+      .join("g")
+      .attr("class", "hist-pt cursor-pointer")
+      .attr("transform", d => {
+        const p = projection([d.lng, d.lat]);
+        return p ? `translate(${p[0]},${p[1]})` : "translate(-999,-999)";
+      })
+      .on("mousemove", (event, d) => showTooltip(event, `<strong>🏛️ ${d.name}</strong><br/>${d.info}`))
+      .on("mouseleave", hideTooltip)
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        renderPointDossier({ name: d.name, cat: era.short, state: era.label, info: d.info, lat: d.lat, lng: d.lng });
+      });
+
+    hPts.append("circle").attr("r", 5.5).attr("fill", "#9333ea").attr("stroke", "#fff").attr("stroke-width", 1.5);
+    hPts.append("text").attr("class", "map-label").attr("x", 8).attr("y", 3).text(d => d.name);
+  }
+
+  setupMeasureOverlay(svg, g, projection);
+}
+
+// ============================================================
+// 7. GEODESIC DISTANCE MEASUREMENT (HAVERSINE)
+// ============================================================
+function haversineKm(c1, c2) {
+  const R = 6371;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(c2[1] - c1[1]);
+  const dLon = toRad(c2[0] - c1[0]);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(c1[1])) * Math.cos(toRad(c2[1])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function handleMeasureClick(event, projection) {
+  const [mx, my] = d3.pointer(event, d3.select(".map-root").node());
+  const coords = projection.invert([mx, my]);
+  if (!coords) return;
+  state.measurePoints.push(coords);
+  if (state.measurePoints.length > 2) state.measurePoints = [coords];
+  updateMeasureUI();
+  renderMap();
+}
+
+function setupMeasureOverlay(svg, g, projection) {
+  if (!state.measureMode || state.measurePoints.length === 0) return;
+  const pts = state.measurePoints.map(c => projection(c));
+  pts.forEach(p => {
+    if (p) g.append("circle").attr("cx", p[0]).attr("cy", p[1]).attr("r", 5).attr("fill", "#ea580c").attr("stroke", "#fff").attr("stroke-width", 1.5);
+  });
+  if (state.measurePoints.length === 2) {
+    const geoLine = { type: "LineString", coordinates: state.measurePoints };
+    g.append("path").datum(geoLine).attr("d", d3.geoPath(projection))
+      .attr("fill", "none").attr("stroke", "#ea580c").attr("stroke-width", 2.5).attr("stroke-dasharray", "6,3");
+  }
+}
+
+function updateMeasureUI() {
+  const btn = document.getElementById("btn-measure");
+  const banner = document.getElementById("measure-banner");
+  const txt = document.getElementById("measure-text");
+  if (state.measureMode) {
+    btn.classList.add("ring-2", "ring-amber-500");
+    banner.classList.remove("hidden");
+    if (state.measurePoints.length === 0) txt.textContent = "Click Point A on the map";
+    else if (state.measurePoints.length === 1) txt.textContent = "Click Point B on the map";
+    else {
+      const km = haversineKm(state.measurePoints[0], state.measurePoints[1]);
+      const mi = km * 0.621371;
+      txt.textContent = `Geodesic Distance: ${km.toFixed(1)} km (${mi.toFixed(1)} mi)`;
+    }
+  } else {
+    btn.classList.remove("ring-2", "ring-amber-500");
+    banner.classList.add("hidden");
+  }
+}
+
+// ============================================================
+// 8. RIGHT DOSSIER INSPECTOR RENDERERS
+// ============================================================
+function renderDefaultDossier() {
+  const el = document.getElementById("dossier-content");
+  el.innerHTML = `
+    <div class="space-y-4">
+      <div>
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">Atlas Inspector</span>
+        <h2 class="text-lg font-bold mt-0.5">${I18N[state.lang].dossier_title}</h2>
+        <p class="text-xs mt-1 leading-relaxed" style="color: var(--text-secondary);">${I18N[state.lang].click_hint}</p>
+      </div>
+
+      <div class="card-surface border rounded-xl p-3.5 space-y-2 text-xs">
+        <div class="font-bold">Quick UPSC Revision Anchors</div>
+        <ul class="space-y-1.5 list-disc pl-4" style="color: var(--text-secondary);">
+          <li><strong>Tropic of Cancer (23.5°N):</strong> Passes through 8 states (GJ, RJ, MP, CG, JH, WB, TR, MZ). Mahi River crosses it twice.</li>
+          <li><strong>IST Meridian (82.5°E):</strong> Passes through 5 states (UP, MP, CG, OD, AP). Intersects Tropic of Cancer in Chhattisgarh.</li>
+          <li><strong>Mainland Extent:</strong> 8°4'N to 37°6'N; 68°7'E to 97°25'E (~3,214 km N–S, ~2,933 km E–W).</li>
+        </ul>
+      </div>
+
+      <div class="card-surface border rounded-xl p-3.5 space-y-2 text-xs">
+        <div class="font-bold">Featured States (Quick Jump)</div>
+        <div class="flex flex-wrap gap-1.5">
+          ${["Andhra Pradesh", "Maharashtra", "Rajasthan", "Uttar Pradesh", "Tamil Nadu", "Assam", "Ladakh", "Kerala"].map(s => `
+            <button onclick="focusState('${s}')" class="panel-surface border rounded-lg px-2.5 py-1 text-[11px] font-semibold hover:border-amber-500">${s}</button>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function getTouchingNeighbors(stateName) {
+  return Object.entries(NEIGHBORS_DATA)
+    .filter(([_, info]) => info.states.includes(stateName))
+    .map(([name]) => name);
+}
+
+function renderStateDossier(stateName) {
+  const d = STATE_DATA[stateName];
+  const el = document.getElementById("dossier-content");
+  if (!d) {
+    el.innerHTML = `<div class="text-sm font-bold">${stateName}</div><p class="text-xs mt-2" style="color:var(--text-muted)">Click another state or explore overlays.</p>`;
+    return;
+  }
+  const borders = getTouchingNeighbors(stateName);
+  el.innerHTML = `
+    <div class="space-y-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">${d.type} Dossier</span>
+          <h2 class="text-xl font-extrabold mt-0.5">${stateName}</h2>
+          <p class="text-xs font-medium" style="color: var(--text-muted);">Capital: ${d.capital}</p>
+        </div>
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <button onclick="toggleBookmark('State', '${stateName}')" title="Save for Revision" class="card-surface border px-2 py-1.5 rounded-lg text-xs hover:border-amber-500">${isBookmarked('State', stateName) ? "★" : "☆"}</button>
+          ${state.mode === "india" ? `<button onclick="drillIntoState('${stateName}')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-white shadow-sm" style="background: var(--accent);">Districts →</button>` : ""}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="card-surface border rounded-xl p-2.5">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Literacy (2011)</div>
+          <div class="text-base font-extrabold mt-0.5">${d.literacy}%</div>
+        </div>
+        <div class="card-surface border rounded-xl p-2.5">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Density</div>
+          <div class="text-base font-extrabold mt-0.5">${d.density}/km²</div>
+        </div>
+      </div>
+
+      <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+        <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #15803d;">🌾 Top Producer In</div>
+        <p class="leading-relaxed font-medium" style="color: var(--text-primary);">${d.topProducer || d.crop}</p>
+      </div>
+
+      <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+        <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #9333ea;">🏛️ History & Heritage</div>
+        <p class="leading-relaxed" style="color: var(--text-secondary);">${d.history || "Rich regional and cultural heritage."}</p>
+      </div>
+
+      <div class="card-surface border rounded-xl p-3 space-y-1.5 text-xs">
+        <div><span class="font-bold">Köppen Climate:</span> <span style="color: var(--text-secondary);">${d.climate}</span></div>
+        <div><span class="font-bold">Dominant Soil:</span> <span style="color: var(--text-secondary);">${d.soil}</span></div>
+        <div><span class="font-bold">Key Crops:</span> <span style="color: var(--text-secondary);">${d.crop}</span></div>
+        <div><span class="font-bold">Minerals & Energy:</span> <span style="color: var(--text-secondary);">${d.mineral}</span></div>
+        ${borders.length ? `<div><span class="font-bold">International Borders:</span> <span style="color: var(--text-secondary);">${borders.join(", ")}</span></div>` : ""}
+      </div>
+
+      ${STATE_POLITY[stateName] ? `
+      <div class="card-surface border rounded-xl p-3 space-y-1.5 text-xs">
+        <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #be123c;">⚖️ Polity, High Court & GI Tags</div>
+        <div><span class="font-bold">High Court:</span> <span style="color: var(--text-secondary);">${STATE_POLITY[stateName].hc}</span></div>
+        <div><span class="font-bold">Parliament:</span> <span style="color: var(--text-secondary);">${STATE_POLITY[stateName].seats}</span></div>
+        <div><span class="font-bold">Schedule / Art.:</span> <span style="color: var(--text-secondary);">${STATE_POLITY[stateName].schedule}</span></div>
+        <div><span class="font-bold">Famous GI Tags:</span> <span style="color: var(--text-secondary);">${STATE_POLITY[stateName].gi}</span></div>
+      </div>` : ""}
+
+      <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+        <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--accent);">UPSC / State PSC Exam Notes</div>
+        <p class="leading-relaxed" style="color: var(--text-secondary);">${d.note}</p>
+      </div>
+    </div>
+  `;
+}
+
+function renderDistrictDossier(districtName, stateName) {
+  const d = STATE_DATA[stateName];
+  const pol = STATE_POLITY[stateName];
+  const df = DISTRICT_FACTS[districtName] || Object.entries(DISTRICT_FACTS).find(([k]) => districtName.toLowerCase().includes(k.toLowerCase()))?.[1];
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">District Dossier</span>
+          <h2 class="text-xl font-extrabold mt-0.5">${districtName}</h2>
+          <p class="text-xs font-semibold" style="color: var(--text-muted);">State / UT: ${stateName} · Capital: ${d ? d.capital : "—"}</p>
+        </div>
+        <button onclick="toggleBookmark('District', '${districtName} (${stateName})')" title="Save for Revision" class="card-surface border px-2.5 py-1.5 rounded-lg text-xs hover:border-amber-500">${isBookmarked('District', districtName + ' (' + stateName + ')') ? "★" : "☆"}</button>
+      </div>
+
+      ${df ? `
+        <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #15803d;">🌾 District Top Producer &amp; Economy</div>
+          <p class="font-medium leading-relaxed">${df.top}</p>
+        </div>
+        <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #9333ea;">🏛️ District History &amp; Heritage</div>
+          <p class="leading-relaxed" style="color: var(--text-secondary);">${df.history}</p>
+        </div>
+        <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: #0284c7;">⛰️ Geography, Ecology &amp; Notes</div>
+          <p class="leading-relaxed" style="color: var(--text-secondary);">${df.geo} ${df.note}</p>
+        </div>
+      ` : ""}
+
+      ${d ? `
+        <div class="card-surface border rounded-xl p-3 space-y-1.5 text-xs">
+          <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--accent);">Regional Profile (${stateName})</div>
+          <div><span class="font-bold">Top Producer In:</span> <span style="color: var(--text-secondary);">${d.topProducer || d.crop}</span></div>
+          <div><span class="font-bold">State Heritage:</span> <span style="color: var(--text-secondary);">${d.history || ""}</span></div>
+          <div><span class="font-bold">Climate &amp; Soil:</span> <span style="color: var(--text-secondary);">${d.climate} · ${d.soil}</span></div>
+          <div><span class="font-bold">Minerals:</span> <span style="color: var(--text-secondary);">${d.mineral}</span></div>
+          ${pol ? `<div><span class="font-bold">High Court &amp; GI:</span> <span style="color: var(--text-secondary);">${pol.hc} · ${pol.gi}</span></div>` : ""}
+        </div>
+      ` : ""}
+
+      <div class="flex gap-2">
+        <button onclick="renderStateDossier('${stateName}')" class="flex-1 py-2 rounded-lg text-xs font-bold card-surface border hover:opacity-80">Full State Dossier</button>
+        <button onclick="exitDistrictDrill()" class="flex-1 py-2 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">← All-India View</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderNeighborDossier(countryName) {
+  const nb = NEIGHBORS_DATA[countryName];
+  if (!nb) { renderCountryDossier(countryName); return; }
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3.5">
+      <div>
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">Neighbouring Country</span>
+        <h2 class="text-xl font-extrabold mt-0.5">${countryName}</h2>
+        <p class="text-xs font-medium" style="color: var(--text-muted);">Capital: ${nb.capital}</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="card-surface border rounded-xl p-2.5">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Border Length</div>
+          <div class="text-sm font-extrabold mt-0.5">${nb.borderKm}</div>
+        </div>
+        <div class="card-surface border rounded-xl p-2.5">
+          <div class="text-[10px] uppercase font-bold" style="color: var(--text-muted);">Guarded By</div>
+          <div class="text-sm font-extrabold mt-0.5">${nb.force}</div>
+        </div>
+      </div>
+      <div class="card-surface border rounded-xl p-3 space-y-1.5 text-xs">
+        <div><span class="font-bold">Boundary Line:</span> <span style="color: var(--text-secondary);">${nb.line}</span></div>
+        <div><span class="font-bold">Bordering Indian States/UTs:</span></div>
+        <div class="flex flex-wrap gap-1.5 pt-0.5">
+          ${nb.states.map(st => `<button onclick="focusState('${st}')" class="panel-surface border rounded-md px-2 py-0.5 text-[11px] font-semibold hover:border-amber-500">${st}</button>`).join("")}
+        </div>
+      </div>
+      <div class="card-surface border rounded-xl p-3 space-y-1 text-xs">
+        <div class="font-bold text-[11px] uppercase tracking-wider" style="color: var(--accent);">UPSC Strategic Notes</div>
+        <p class="leading-relaxed" style="color: var(--text-secondary);">${nb.note}</p>
+      </div>
+    </div>
+  `;
+}
+
+function renderRiverDossier(river) {
+  const trib = RIVER_TRIBUTARIES[river.id];
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3">
+      <span class="text-[11px] font-bold uppercase tracking-wider" style="color: #0284c7;">River Basin Inspector · ${river.group}</span>
+      <h2 class="text-xl font-extrabold">${river.name}</h2>
+      <div class="card-surface border rounded-xl p-3.5 text-xs space-y-2">
+        <div><strong>Origin:</strong> <span style="color: var(--text-secondary);">${river.origin}</span></div>
+        <div><strong>Drains into:</strong> <span style="color: var(--text-secondary);">${river.mouth}</span></div>
+        ${trib ? `
+          <div class="pt-1 border-t" style="border-color: var(--border-color);"><strong>⬅️ Left-Bank Tributaries:</strong> <span style="color: var(--text-secondary);">${trib.left}</span></div>
+          <div><strong>➡️ Right-Bank Tributaries:</strong> <span style="color: var(--text-secondary);">${trib.right}</span></div>
+        ` : ""}
+        <p class="pt-1 leading-relaxed" style="color: var(--text-secondary);">${river.note}</p>
+      </div>
+    </div>
+  `;
+}
+
+function renderPointDossier(pt) {
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3">
+      <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">${pt.cat.toUpperCase()}</span>
+      <h2 class="text-xl font-extrabold">${pt.name}</h2>
+      <p class="text-xs font-medium" style="color: var(--text-muted);">Location: ${pt.state} (${pt.lat.toFixed(2)}°N, ${pt.lng.toFixed(2)}°E)</p>
+      <div class="card-surface border rounded-xl p-3.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
+        ${pt.info}
+      </div>
+    </div>
+  `;
+}
+
+function renderHistoryDossier(era) {
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3">
+      <span class="text-[11px] font-bold uppercase tracking-wider" style="color: #9333ea;">Historical Era</span>
+      <h2 class="text-lg font-extrabold">${era.label}</h2>
+      <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${era.summary}</p>
+      <div class="space-y-2">
+        ${era.sites.map(s => `
+          <div class="card-surface border rounded-xl p-2.5 text-xs">
+            <div class="font-bold">${s.name}</div>
+            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">${s.info}</div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderCountryDossier(countryName) {
+  const memberships = Object.entries(WORLD_BLOCS)
+    .filter(([k, v]) => k !== "NONE" && v.members.includes(countryName))
+    .map(([k]) => k);
+  document.getElementById("dossier-content").innerHTML = `
+    <div class="space-y-3">
+      <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--accent);">World Country</span>
+      <h2 class="text-xl font-extrabold">${countryName}</h2>
+      <div class="card-surface border rounded-xl p-3.5 text-xs space-y-2">
+        <div class="font-bold">Geopolitical Groupings:</div>
+        ${memberships.length > 0
+          ? `<div class="flex flex-wrap gap-1.5">${memberships.map(m => `<span class="px-2 py-0.5 rounded font-semibold" style="background: var(--accent-soft); color: var(--accent);">${m}</span>`).join("")}</div>`
+          : `<span style="color: var(--text-muted);">Not in highlighted major blocs (G20/BRICS/QUAD/ASEAN/SCO/OPEC).</span>`
+        }
+      </div>
+    </div>
+  `;
+}
+
+function focusState(name) {
+  state.activeState = name;
+  state.drilledState = null;
+  document.getElementById("btn-back-india").classList.add("hidden");
+  renderStateDossier(name);
+  renderMap();
+}
+
+// ============================================================
+// 9. UNIVERSAL INSTANT SEARCH
+// ============================================================
+function buildSearchIndex() {
+  const items = [];
+  Object.keys(STATE_DATA).forEach(s => items.push({ label: s, sub: STATE_DATA[s].type + " · " + STATE_DATA[s].capital, action: () => { setMode("india"); focusState(s); } }));
+  Object.keys(NEIGHBORS_DATA).forEach(n => items.push({ label: n, sub: "Neighbouring Country · " + NEIGHBORS_DATA[n].borderKm, action: () => { state.layers.neighbors = true; setMode("india"); renderNeighborDossier(n); } }));
+  RIVERS_DATA.forEach(r => items.push({ label: r.name, sub: "River · " + r.group, action: () => { state.layers.rivers = true; setMode("india"); renderRiverDossier(r); } }));
+  INDIA_POINTS.forEach(p => items.push({ label: p.name, sub: p.cat.toUpperCase() + " · " + p.state, action: () => {
+    if (p.cat === "pass") state.layers.passes = true;
+    if (p.cat === "park") state.layers.parks = true;
+    if (p.cat === "ramsar") state.layers.ramsar = true;
+    if (p.cat === "port") state.layers.ports = true;
+    setMode("india");
+    renderPointDossier(p);
+  }}));
+  WORLD_CHOKEPOINTS.forEach(c => items.push({ label: c.name, sub: "World Maritime Chokepoint", action: () => { state.worldChokepoints = true; setMode("world"); renderPointDossier({ name: c.name, cat: "Chokepoint", state: "Global", info: c.info, lat: c.lat, lng: c.lng }); } }));
+  return items;
+}
+
+const SEARCH_INDEX = buildSearchIndex();
+
+// ============================================================
+// 10. TOOLTIP & EXPORT PNG
+// ============================================================
+function showTooltip(event, html) {
+  const tip = document.getElementById("map-tooltip");
+  if (state.layers.blindMap && state.mode === "india") {
+    tip.innerHTML = `<span style="color:var(--text-muted)">🙈 Blind Map — Click to reveal</span>`;
+  } else {
+    tip.innerHTML = html;
+  }
+  tip.classList.remove("hidden");
+  tip.style.left = Math.min(window.innerWidth - 220, event.clientX + 14) + "px";
+  tip.style.top = Math.min(window.innerHeight - 80, event.clientY + 14) + "px";
+}
+function hideTooltip() {
+  document.getElementById("map-tooltip").classList.add("hidden");
+}
+
+function exportMapPNG() {
+  const svgEl = document.getElementById("map-svg");
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(svgEl);
+  const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = svgEl.clientWidth * 2 || 1440;
+    canvas.height = svgEl.clientHeight * 2 || 1080;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--ocean") || "#e0f2fe";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#111827";
+    ctx.font = "bold 24px Inter, sans-serif";
+    ctx.fillText("BharatMap Pro — " + document.getElementById("breadcrumb-text").textContent, 24, canvas.height - 24);
+    URL.revokeObjectURL(url);
+    const link = document.createElement("a");
+    link.download = `bharatmap-pro-${state.mode}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    showToast("Exported high-resolution PNG!");
+  };
+  img.src = url;
+}
+
+// ============================================================
+// 11. EVENT LISTENERS & BOOT
+// ============================================================
+window.addEventListener("DOMContentLoaded", () => {
+  applyThemeAndPrefs();
+
+  document.querySelectorAll(".nav-tab").forEach(btn => {
+    btn.addEventListener("click", () => setMode(btn.getAttribute("data-mode")));
+  });
+
+  document.getElementById("select-theme").addEventListener("change", e => {
+    state.theme = e.target.value;
+    try { localStorage.setItem("bmp_theme", state.theme); } catch (err) {}
+    applyThemeAndPrefs();
+    renderMap();
+  });
+
+  document.getElementById("btn-dark-toggle").addEventListener("click", () => {
+    state.theme = state.theme === "dark" ? "atlas" : "dark";
+    try { localStorage.setItem("bmp_theme", state.theme); } catch (err) {}
+    applyThemeAndPrefs();
+    renderMap();
+  });
+
+  document.getElementById("select-labels").addEventListener("change", e => {
+    state.labelSize = e.target.value;
+    try { localStorage.setItem("bmp_labels", state.labelSize); } catch (err) {}
+    applyThemeAndPrefs();
+  });
+
+  document.getElementById("btn-lang").addEventListener("click", () => {
+    state.lang = state.lang === "en" ? "hi" : "en";
+    try { localStorage.setItem("bmp_lang", state.lang); } catch (err) {}
+    applyThemeAndPrefs();
+    renderLeftControls();
+    if (!state.activeState) renderDefaultDossier();
+  });
+
+  document.getElementById("btn-measure").addEventListener("click", () => {
+    if (state.mode === "about") setMode("india");
+    state.measureMode = !state.measureMode;
+    state.measurePoints = [];
+    updateMeasureUI();
+    renderMap();
+  });
+
+  document.getElementById("btn-clear-measure").addEventListener("click", () => {
+    state.measurePoints = [];
+    updateMeasureUI();
+    renderMap();
+  });
+
+  document.getElementById("btn-back-india").addEventListener("click", exitDistrictDrill);
+  document.getElementById("btn-export").addEventListener("click", exportMapPNG);
+
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => showToast("Fullscreen unavailable in preview"));
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  // Zoom controls
+  document.getElementById("zoom-in").addEventListener("click", () => {
+    if (state.svgSelection && state.zoomBehavior) state.svgSelection.transition().duration(250).call(state.zoomBehavior.scaleBy, 1.4);
+  });
+  document.getElementById("zoom-out").addEventListener("click", () => {
+    if (state.svgSelection && state.zoomBehavior) state.svgSelection.transition().duration(250).call(state.zoomBehavior.scaleBy, 0.7);
+  });
+  document.getElementById("zoom-reset").addEventListener("click", () => {
+    if (state.svgSelection && state.zoomBehavior) state.svgSelection.transition().duration(300).call(state.zoomBehavior.transform, d3.zoomIdentity);
+  });
+
+  // Search box
+  const searchInput = document.getElementById("global-search");
+  const searchBox = document.getElementById("search-results");
+  searchInput.addEventListener("input", () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) { searchBox.classList.add("hidden"); return; }
+    const matches = SEARCH_INDEX.filter(it => it.label.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)).slice(0, 10);
+    if (matches.length === 0) {
+      searchBox.innerHTML = `<div class="p-3 text-xs" style="color: var(--text-muted);">No matching geography item found.</div>`;
+    } else {
+      searchBox.innerHTML = matches.map((m, idx) => `
+        <button data-idx="${idx}" class="w-full text-left px-3 py-2 hover:bg-amber-500/10 block">
+          <div class="text-xs font-bold">${m.label}</div>
+          <div class="text-[10px]" style="color: var(--text-muted);">${m.sub}</div>
+        </button>
+      `).join("");
+      searchBox.querySelectorAll("button[data-idx]").forEach(b => {
+        b.addEventListener("click", () => {
+          matches[+b.getAttribute("data-idx")].action();
+          searchBox.classList.add("hidden");
+          searchInput.value = "";
+        });
+      });
+    }
+    searchBox.classList.remove("hidden");
+  });
+  document.addEventListener("click", e => {
+    if (!searchInput.contains(e.target) && !searchBox.contains(e.target)) searchBox.classList.add("hidden");
+  });
+
+  window.addEventListener("resize", () => {
+    if (state.mode !== "about") renderMap();
+  });
+
+  setMode("india");
+});
+</script>
+<!-- STUDY HUB -->
+<style>
+#hub-open{position:fixed;right:14px;bottom:14px;z-index:60;background:var(--accent);color:#fff;border-radius:99px;padding:12px 18px;font-weight:700;box-shadow:0 4px 14px #0004}
+#hub{position:fixed;inset:0;z-index:70;background:var(--bg-app);color:var(--text-primary);overflow:auto;padding:14px}
+#hub[hidden]{display:none}#hub .w{max-width:760px;margin:auto}
+#hub button,#hub input,#hub select{border:1px solid var(--border-color);background:var(--bg-card);color:inherit;border-radius:8px;padding:8px 12px;font-size:14px}
+#hub .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#hub button.on{background:var(--accent);color:#fff}
+#hub .c{background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;padding:14px;margin:10px 0}
+#hub td{padding:5px 8px 5px 0;vertical-align:top;border-bottom:1px solid var(--border-color);font-size:14px}
+</style>
+<button id="hub-open">Study hub</button>
+<div id="hub" hidden role="dialog" aria-label="Study hub"><div class="w">
+<div class="row" style="justify-content:space-between"><b style="font-size:20px">Study hub</b><button id="hub-close">Back to map</button></div>
+<div class="row" id="hub-tabs"></div>
+<div class="row"><select id="hub-reg"><option value="">India + World</option><option>India</option><option>World</option></select><select id="hub-top"></select></div>
+<div id="hub-body"></div></div></div>
+<script>
+(()=>{
+const T=(r,t,s)=>({r,t,f:s.split(";").map(x=>x.split("|"))});
+const D=[
+T("India","Andhra Pradesh","Kolleru Lake lies between|Godavari and Krishna deltas;Second largest brackish lagoon, shared with Tamil Nadu|Pulicat;Satellite launch island|Sriharikota;Barytes deposit famous worldwide|Mangampeta;Uranium mine in Kadapa region|Tummalapalle;Multipurpose project on the Godavari|Polavaram;Dams on the Krishna|Srisailam and Nagarjuna Sagar;Highest peak of the Eastern Ghats|Jindhagada (about 1,690 m);Thermal station near Vijayawada|Dr Narla Tata Rao TPS;Coastline (old / 2025 revised)|974 km / about 1,053 km"),
+T("India","Peaks and ranges","Highest peak in India proper|Kangchenjunga (8,586 m);Highest peak of peninsular India|Anai Mudi (2,695 m);Highest peak of Nilgiris|Doddabetta;Highest point of Aravallis|Guru Shikhar;Highest point of Satpuras|Dhupgarh;Gap between Nilgiri and Anaimalai hills|Palakkad Gap;Oldest fold mountains in India|Aravallis"),
+T("India","Passes","Zoji La connects|Srinagar and Leh side;Shipki La is in|Himachal Pradesh;Lipulekh is in|Uttarakhand;Nathu La is in|Sikkim;Bomdi La is in|Arunachal Pradesh;Banihal is in|Jammu and Kashmir"),
+T("India","Rivers and lakes","Longest peninsular river|Godavari;Major west-flowing rift valley rivers|Narmada and Tapi;Largest brackish lagoon|Chilika;Largest river island|Majuli (Brahmaputra);Tsangpo enters India as|Siang / Dihang;Crater lake in Maharashtra|Lonar"),
+T("India","Soils and climate","Soil best for cotton|Black (regur);Soil formed by heavy leaching|Laterite;Most widespread soil|Alluvial;Winter rain source for north-west India|Western disturbances;Main winter rain on Tamil Nadu coast|North-east monsoon;Pre-monsoon showers in Kerala and Karnataka|Mango showers"),
+T("India","Latest figures","Total coastline (2025 revision)|About 11,099 km;State with longest coastline|Gujarat;Longest land border is with|Bangladesh;Southernmost point of India|Indira Point;Channel between Andaman and Nicobar|Ten Degree Channel;Channel between Minicoy and Maldives|Eight Degree Channel"),
+T("World","Grasslands","North America|Prairies;Argentina|Pampas;Eurasia|Steppes;South Africa|Veld;Australia|Downs;Hungary|Pustaz;Venezuela|Llanos;Brazil|Campos"),
+T("World","Local winds","Warm dry wind of the Rockies|Chinook;Warm dry wind of the Alps|Foehn;Hot wind from Sahara to the Mediterranean|Sirocco;Cold wind of southern France|Mistral;Dry dusty wind of West Africa|Harmattan;Hot summer wind of north India|Loo"),
+T("World","Ocean currents","Warm current off eastern USA|Gulf Stream;Warm current off Japan|Kuroshio;Cold current off Peru|Humboldt;Cold current off south-west Africa|Benguela;Cold current off north-east Canada|Labrador;Warm current off south-east Africa|Agulhas"),
+T("World","Boundary lines","India and Pakistan|Radcliffe Line;India and China (eastern sector)|McMahon Line;Pakistan and Afghanistan|Durand Line;North and South Korea|38th parallel;USA and Canada (western part)|49th parallel"),
+T("World","Records","Deepest lake|Baikal;Largest lake|Caspian Sea;River with largest discharge|Amazon;Deepest ocean trench|Mariana;Largest hot desert|Sahara;Driest non-polar desert|Atacama;Largest island|Greenland;Highest mountain above sea level|Everest"),
+T("India","UNESCO Sites (45)","Total UNESCO sites in India (2026)|45 (37 Cultural, 7 Natural, 1 Mixed);45th site (2026)|Ancient Buddhist Site of Sarnath (UP);44th site (2025)|Maratha Military Landscapes (MH & TN);43rd site (2024)|Charaideo Moidams (Assam);Only Mixed site in India|Khangchendzonga National Park (Sikkim);First sites inscribed (1983)|Ajanta, Ellora, Agra Fort, Taj Mahal"),
+T("India","Biosphere Reserves (18)","Total notified Biosphere Reserves|18 (12 in UNESCO MAB);First Biosphere Reserve (1986)|Nilgiri (TN, Kerala, Karnataka);Marine BR famous for Dugong|Gulf of Mannar (Tamil Nadu);Endemic Red Sanders habitat|Seshachalam Hills (Andhra Pradesh);Cold Desert BR|Himachal Pradesh (Pin Valley)"),
+T("India","Polity & High Courts","Total High Courts in India|25 (Newest: AP & Telangana, 2019);6th Schedule States (AMTM)|Assam, Meghalaya, Tripura, Mizoram;Only UT with own High Court|Delhi;Lakshadweep falls under|Kerala High Court;Andaman & Nicobar falls under|Calcutta High Court")];
+const O=[["India","Passes, west to east",["Zoji La","Shipki La","Lipulekh","Nathu La","Bomdi La"]],
+["India","East-flowing rivers, north to south",["Mahanadi","Godavari","Krishna","Penna","Kaveri","Vaigai"]],
+["India","Himalayan ranges, north to south",["Karakoram","Ladakh","Zaskar","Great Himalaya","Lesser Himalaya","Shiwaliks"]],
+["World","Planet layers, outside in",["Crust","Mantle","Outer core","Inner core"]],
+["World","Atmosphere, bottom to top",["Troposphere","Stratosphere","Mesosphere","Thermosphere","Exosphere"]],
+["India","UNESCO latest 3 (oldest to newest)",["Charaideo Moidams (2024)","Maratha Military Landscapes (2025)","Sarnath Buddhist Site (2026)"]],
+["India","Major West-Coast Ports, north to south",["Kandla","Mumbai / JNPT","Mormugao","New Mangalore","Kochi"]],
+["India","Biosphere Reserves, north to south",["Cold Desert","Nanda Devi","Pachmarhi","Simlipal","Nilgiri","Gulf of Mannar"]]];
+const $=i=>document.getElementById(i),mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+let known={},tab="Notes",score=[0,0];
+try{known=JSON.parse(localStorage.getItem("bmp_hub"))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem("bmp_hub",JSON.stringify(known))}catch(e){}};
+const topics=()=>D.filter(d=>(!$("hub-reg").value||d.r===$("hub-reg").value)&&(!$("hub-top").value||d.t===$("hub-top").value));
+const facts=()=>topics().flatMap(d=>d.f.map(([q,a])=>({q,a,t:d.t,k:d.t+q})));
+const el=(h)=>{$("hub-body").innerHTML=h};
+const views={
+Notes(){el(`<input id="hs" placeholder="Search these notes" style="width:100%"><div id="hl"></div>`);
+const draw=()=>{const s=$("hs").value.toLowerCase();$("hl").innerHTML=topics().map(d=>{const f=d.f.filter(x=>(d.t+x.join(" ")).toLowerCase().includes(s));return f.length?`<div class="c"><b>${d.t}</b><table width="100%">${f.map(x=>`<tr><td width="55%">${x[0]}</td><td><b>${x[1]}</b></td></tr>`).join("")}</table></div>`:""}).join("")};$("hs").oninput=draw;draw()},
+Flashcards(){const all=facts(),left=all.filter(f=>!known[f.k]);
+if(!left.length){el(`<div class="c">All ${all.length} cards here are marked known.</div><button id="hr">Revise them again</button>`);$("hr").onclick=()=>{all.forEach(f=>delete known[f.k]);save();show()};return}
+const c=mix(left)[0];el(`<p>${all.length-left.length} of ${all.length} known</p><div class="c" style="text-align:center;padding:36px 14px"><small>${c.t}</small><p style="font-size:19px">${c.q}</p><p id="ha" hidden style="font-size:22px;color:var(--accent)"><b>${c.a}</b></p></div><div class="row"><button id="hv">Show answer</button><button id="hk">I knew it</button><button id="hn">Ask again</button></div>`);
+$("hv").onclick=()=>$("ha").hidden=false;$("hk").onclick=()=>{known[c.k]=1;save();show()};$("hn").onclick=show},
+Test(){const all=facts(),c=mix(all)[0],same=D.find(d=>d.t===c.t).f.map(x=>x[1]);
+const opts=mix([c.a,...mix([...new Set(same)].filter(a=>a!==c.a)).slice(0,3)]);
+el(`<p>Score ${score[0]} of ${score[1]}</p><div class="c"><small>${c.t}</small><p style="font-size:18px">${c.q}?</p><div id="ho" class="row" style="flex-direction:column"></div></div><button id="hx">Next question</button>`);
+let done=false;opts.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>{if(done)return;done=true;score[1]++;const ok=o===c.a;if(ok)score[0]++;else{delete known[c.k];save()}b.textContent=o+(ok?" ✓ correct":" ✗ correct answer: "+c.a);b.className="on"};$("ho").appendChild(b)});$("hx").onclick=show},
+Order(){const l=O.filter(o=>!$("hub-reg").value||o[0]===$("hub-reg").value),[,title,seq]=mix(l)[0];let n=0,miss=0;
+el(`<div class="c"><b>${title}</b><p>Tap the items in the correct order.</p><p id="hp"></p><div id="ho" class="row"></div><p id="hm"></p></div><button id="hx">Another sequence</button>`);
+mix(seq).forEach(s=>{const b=document.createElement("button");b.textContent=s;b.onclick=()=>{if(s!==seq[n]){miss++;$("hm").textContent="Not that one yet. Mistakes: "+miss;return}n++;b.hidden=true;$("hp").textContent=seq.slice(0,n).join(" → ");$("hm").textContent=n===seq.length?"Complete. Mistakes: "+miss:""};$("ho").appendChild(b)});$("hx").onclick=show}};
+function show(){$("hub-tabs").innerHTML="";Object.keys(views).forEach(v=>{const b=document.createElement("button");b.textContent=v;b.className=v===tab?"on":"";b.onclick=()=>{tab=v;show()};$("hub-tabs").appendChild(b)});$("hub-top").hidden=tab==="Order";views[tab]()}
+function fill(){$("hub-top").innerHTML='<option value="">All topics</option>'+D.filter(d=>!$("hub-reg").value||d.r===$("hub-reg").value).map(d=>`<option>${d.t}</option>`).join("")}
+$("hub-reg").onchange=()=>{fill();show()};$("hub-top").onchange=show;
+$("hub-open").onclick=()=>{$("hub").hidden=false;show()};$("hub-close").onclick=()=>$("hub").hidden=true;fill();
+// extra world map chokepoints
+[["Strait of Dover",51,1.5,"Between England and France; links the English Channel and North Sea."],
+["Bering Strait",65.8,-169,"Separates Asia (Russia) and North America (Alaska)."],
+["Sunda Strait",-5.9,105.8,"Between Java and Sumatra."],
+["Lombok Strait",-8.5,115.8,"Between Bali and Lombok; deep alternative to Malacca."],
+["Taiwan Strait",24.5,119.5,"Between mainland China and Taiwan."],
+["Mozambique Channel",-18,41,"Between Mozambique and Madagascar."],
+["Ten Degree Channel",10,92.5,"Separates the Andaman and Nicobar island groups."]
+].forEach(([name,lat,lng,info])=>WORLD_CHOKEPOINTS.push({name,lat,lng,info}));
+})();
+</script>
+</body>
+</html>
